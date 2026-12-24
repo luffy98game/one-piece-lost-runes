@@ -1,8 +1,8 @@
 {
- "version": 3,
- "generatedAt": "2026-12-24T21:47:34+08:00",
- "totalSize": 153134003,
- "fileCount": 1893,
+ "version": 4,
+ "generatedAt": "2026-12-24T22:25:03+08:00",
+ "totalSize": 154695887,
+ "fileCount": 1907,
  "files": [
   {
    "path": ".nojekyll",
@@ -11,8 +11,8 @@
   },
   {
    "path": "index.html",
-   "size": 3047327,
-   "sha256": "95cd2f97679f02130b9f1cf61d70088472a7ebcad977b5f18082e6c55886ebcd"
+   "size": 2964003,
+   "sha256": "ba84b524006359c547f8becf3da67bcd8cb15c3cd0ac97787ddff7f8e11b12e7"
   },
   {
    "path": "assets/00181008ccb2b4484a8022a8b31582c8.webp",
@@ -5990,6 +5990,11 @@
    "sha256": "793dde12fd2f4b2a5b0841cf3fddd2a1d921902ac5600ba211ca720828893d5b"
   },
   {
+   "path": "assets/card-back-friend.webp",
+   "size": 299356,
+   "sha256": "ba7e28946f81e7c9b5d8732e771fae137d0b9e8ebf157e71e85666a37cb99bfa"
+  },
+  {
    "path": "assets/cbfe2ba7f60012c7d6c527eaa3f9199e.webp",
    "size": 7592,
    "sha256": "67bf5b0b881759fa01d9fa7b4f0b292742a64f18d3b344afa0d4c9297d6a1d15"
@@ -7675,6 +7680,56 @@
    "sha256": "8a360143c52ee34ae5aa8fe1375af1bed8c344986230df8ba0cd2539d325e2ed"
   },
   {
+   "path": "assets/gacha-back.webp",
+   "size": 43236,
+   "sha256": "1588344b859b1f4b74a09b4f9418d728b36c90d13404a422054a402e545b3281"
+  },
+  {
+   "path": "assets/gacha-banner-bg.webp",
+   "size": 80624,
+   "sha256": "09d0e5d4efe58b9c8650374b5bfd013f8afd84a906cac055265c91819e440e8a"
+  },
+  {
+   "path": "assets/gacha-goldborder.webp",
+   "size": 49278,
+   "sha256": "aee78a28a32c1d5400e98677cc8df7de961c45bdfe315d8ef6b1182c88631387"
+  },
+  {
+   "path": "assets/gacha-infoframe.webp",
+   "size": 42266,
+   "sha256": "fa0fcdd9b9f927ae68734f2d7c0bd45c7230647286e95090f12da330416667b9"
+  },
+  {
+   "path": "assets/gacha-machine.webp",
+   "size": 241822,
+   "sha256": "6d63ee0d73542ae67fae1a5575340c01a48a6bb0bb153105106635f1e780dea0"
+  },
+  {
+   "path": "assets/gacha-plate-ten.webp",
+   "size": 52568,
+   "sha256": "9277c59d88177f3a9b8c5bde7eaae3d93509d9df4a5f667718dac7551445a518"
+  },
+  {
+   "path": "assets/gacha-plate.webp",
+   "size": 56676,
+   "sha256": "9a47fa8f3ebab341c1104746e91bd97cbf19d42470099b3e2f52a087a570dcd6"
+  },
+  {
+   "path": "assets/gacha-row-friend.webp",
+   "size": 44490,
+   "sha256": "330d07b887babbc4f5296060974866de980b75ef7537c477bd7d922390edc478"
+  },
+  {
+   "path": "assets/gacha-row-stone.webp",
+   "size": 42434,
+   "sha256": "5b0426950f908b3952b36a9779e129ee246e84ef1a987144015c012246a56e31"
+  },
+  {
+   "path": "assets/gacha-ship-scene.webp",
+   "size": 213094,
+   "sha256": "3d5385fc54453352b8d15d9d2da193b8800202e3c13d58935db6bab5c0e85ac4"
+  },
+  {
    "path": "assets/gacha-ship.webp",
    "size": 182602,
    "sha256": "69b066ec9ce264aeb2302588a2901e70f4fb477ab6b6503f1acbd942696e15f2"
@@ -7685,9 +7740,24 @@
    "sha256": "d13e2c216ceb8b149ff2009ac1b177fa8070414c1099aa4aeb73e362963f84a3"
   },
   {
+   "path": "assets/gacha-tablet-scene.webp",
+   "size": 221010,
+   "sha256": "a5ddb751a4ac07cd2f2246094906ce93234b7f5f19a75f9c726ca52f6ebe1e20"
+  },
+  {
    "path": "assets/gacha-tablet.webp",
    "size": 228940,
    "sha256": "0d34d45631b8c836e8f4fd4d0ff25775dcde25404fa946f65fcefccf0f1c7115"
+  },
+  {
+   "path": "assets/gacha-temple.webp",
+   "size": 149934,
+   "sha256": "2989f2a35b2aecc0ee528fe4674cc51ef190e2aa5b01bab55c14678188b73364"
+  },
+  {
+   "path": "assets/gacha-title-plaque.webp",
+   "size": 108420,
+   "sha256": "0985a9a3d0470bf7754254bd5410c04b5b6cb6de5e76cc2f7865eaaa9f5d9fee"
   },
   {
    "path": "assets/thumb/0034f8027192d379ddf999daa34972fd.webp",
