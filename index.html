@@ -3515,7 +3515,7 @@ body::before{background:none}
   box-shadow:0 10px 24px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.09);backdrop-filter:none}
 .gframe::before,.gframe::after{content:none}
 button{-webkit-tap-highlight-color:transparent}
-button:active:not(.node):not(.node-label):not(.center-tab){transform:translateY(1px)}
+button:active:not(.node):not(.node-label):not(.center-tab){translate:0 1px} /* 2026-12-25：改用獨立 translate 屬性與既有 transform 疊加；原本用 transform 會蓋掉 .seal-back 等置中定位按鈕的 translateY(-50%)，按下瞬間按鈕跳位、放開點不到 → 「按鈕沒反應」 */
 .node-label:active{transform:translateY(-50%)}
 .node:active{transform:translate(-50%,-50%)}
 .tabbar button.center-tab:active{transform:translateY(-13px)}
@@ -28386,6 +28386,27 @@ body:has(#tab-decomp:not([hidden])) #playerbar{margin:0}
 .qp-thumb{left:6.1%;width:21.9%}
 .qp-thumb>img:first-child{transform:none}
 </style>
+<style id="fix-scroll-20261225">
+/* 2026-12-25 修正（使用者實機回報）：
+   1) 封印卡頁原本沒有自己的捲動區、靠整頁捲動，內容高約 1607px＞App 框 740px，
+      在 App 固定框裡捲不到下方的魔法石封印。改成跟編隊頁同模式：分頁固定高、
+      內容在 #gacha-box 內捲，標題列 sticky 釘頂。商店頁同樣處理。
+   2) 整頁拉動鎖定另見 scroll-lock-20261225 script（非捲動區 touchmove 擋下，
+      捲動區與棋盤 pointer 拖珠不受影響）。 */
+#tab-gacha{height:calc(100dvh - 160px - env(safe-area-inset-top,0px) - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));display:flex;flex-direction:column}
+#gacha-box{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+#tab-gacha .seal-titlebar{position:sticky;top:0;z-index:8}
+#tab-shop{height:calc(100dvh - 160px - env(safe-area-inset-top,0px) - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+#tab-shop .seal-titlebar{position:sticky;top:0;z-index:8}
+body:has(#tab-gacha:not([hidden])){overflow:hidden}
+body:has(#tab-shop:not([hidden])){overflow:hidden}
+/* 抽卡結果頁：揭曉中按鈕是 disabled，點它時讓點擊穿透到 overlay 的 skipAll 快轉，
+   避免點在 disabled 按鈕上被吞掉、看起來像沒反應（解鎖後按鈕恢復可點） */
+#pull-overlay button:disabled{pointer-events:none}
+@media (max-width:380px){
+  #tab-gacha,#tab-shop{height:calc(100dvh - 156px - env(safe-area-inset-top,0px) - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+}
+</style>
 <style id="fx-lite-style">
 /* iOS/觸控裝置：抽卡拖曳時的光暈模糊半徑上限（原本最高約 170px，iOS WebKit 每幀重算會把畫面程序打死） */
 html.fx-lite .card-holder{filter:drop-shadow(0 10px 18px rgba(0,0,0,.7)) drop-shadow(0 0 16px var(--rc-glow,rgba(200,212,230,.35))) brightness(calc(1 + var(--pull-p,0)*.14))!important}
@@ -28417,6 +28438,29 @@ html.fx-lite .seal-gears .gear{filter:drop-shadow(0 6px 10px rgba(40,24,4,.55)) 
       setTimeout(function(){if(d.parentNode)d.remove()},12000);
     });
   }
+})();
+</script>
+<script id="scroll-lock-20261225">
+/* 2026-12-25 修正：整頁拉動/橡皮筋鎖定。
+   規則：觸控拖曳若不是從「真的能捲的容器」內開始，且文件本身不需要捲動
+   （內容不比視窗高），就擋下 touchmove，避免整個畫面被拉來拉去。
+   捲動區（背包/編隊/封印卡頁/商店/彈窗等 overflow 容器）照常可捲；
+   轉珠棋盤走 pointer 事件＋touch-action:none，不受本鎖定影響。 */
+(function(){
+  function inScroller(el){
+    while(el && el!==document.body && el!==document.documentElement){
+      var cs;
+      try{ cs=getComputedStyle(el); }catch(e){ return false; }
+      if((cs.overflowY==="auto"||cs.overflowY==="scroll") && el.scrollHeight>el.clientHeight+2) return true;
+      el=el.parentElement;
+    }
+    return false;
+  }
+  document.addEventListener("touchmove",function(e){
+    if(!e.touches || e.touches.length!==1) return;
+    if(inScroller(e.target)) return;
+    if(document.documentElement.scrollHeight<=window.innerHeight+1) e.preventDefault();
+  },{passive:false});
 })();
 </script>
 </body>
