@@ -5120,9 +5120,9 @@ button:active:not(.node):not(.node-label):not(.center-tab){transform:translateY(
   </div>
 
   <div id="tab-shop" hidden>
-    <div class="page-head"><h2><svg class="ic" aria-hidden="true"><use href="#i-shop"></use></svg>商店</h2></div>
+    <div class="seal-titlebar"><button class="seal-back" id="shop-back" aria-label="返回主畫面"><img src="assets/gacha-back.webp" alt="" draggable="false"></button><span class="st-text">商店</span></div>
     <div id="shop-box"></div>
-    <div class="savebox gframe" data-shop-sec="save">
+    <div class="savebox gframe">
       <div class="save-head">
         <span class="save-medal"><svg class="ic" aria-hidden="true"><use href="#i-scroll"></use></svg></span>
         <span class="save-titles"><h3>自動存檔與存檔碼</h3>
@@ -10527,7 +10527,7 @@ function battleFriendSlotEl(stageIdx){
 }
 function battleFriendLineHTML(){
   if(!battleFriendSel)
-    return '<p class="bf-line">點第 6 格「＋」選戰友（滿等滿技），帶戰友通關友情點數 +10；不選也可直接出航。</p>';
+    return '<p class="bf-line">點第 6 格「＋」選戰友，帶戰友通關友情點數 +'+FP_HELPER_CLEAR+'；不選也可直接出航。</p>';
   const f=battleFriendSel,m=CARD_MAP[f.card];
   return '<p class="bf-line on">戰友 <b>'+escHtml(f.name)+'</b>（UID '+f.uid+'）・代表卡 '+
     escHtml(m.name)+' '+'★'.repeat(m.stars)+' Lv.最大 All Max・隊長技「'+escHtml(m.leader)+'」'+
@@ -10581,7 +10581,7 @@ function showBattleFriendPicker(stageIdx){
   const back=()=>{sfx.ui();bfReturnPrep(stageIdx);};
   $("#bf-close").onclick=back;$("#bf-back").onclick=back;
   $("#bf-sort").onclick=()=>{sfx.ui();bfSortMode=(bfSortMode+1)%3;showBattleFriendPicker(stageIdx);};
-  $("#bf-filter").onclick=()=>{sfx.ui();toast("全部戰友滿等滿技（All Max），帶戰友通關友情點數 +10");};
+  $("#bf-filter").onclick=()=>{sfx.ui();toast("帶戰友通關友情點數 +"+FP_HELPER_CLEAR);};
   $("#bf-merc").onclick=()=>{sfx.ui();toast("傭兵招募尚未開放，先選戰友或不帶戰友出航");};
   $("#bf-none").onclick=()=>{battleFriendSel=null;sfx.pick();bfReturnPrep(stageIdx);};
   document.querySelectorAll("[data-bf]").forEach(b=>{
@@ -10600,7 +10600,13 @@ function showBattleFriendPicker(stageIdx){
    對照不到的經典系列（現有卡沒有，未放入、未捏造）：武僧、小精靈、面具、
    元素精靈蛋（目前只有水晶龍蛋一條）、2★游俠（游俠只有 3★）。 */
 /*FP-LOGIC-START*/
-const FP_COST=200,FP_CAP=99999,FP_HELPER_CLEAR=10; /* 友情召喚照原版：單抽 200 點、十連 2000 點 */
+const FP_COST=200,FP_CAP=99999,FP_HELPER_CLEAR=50; /* 友情召喚照原版：單抽 200 點、十連 2000 點；帶戰友通關給出戰玩家 50 點（2026-12-24 使用者定版，與伺服器 FRIEND_FP_PER_CLEAR 同步） */
+/* 背包容量（2026-12-24 暫定，待使用者確認）：初始 100 格、擴充 +5 格/1 魔法石、上限 1000 格；
+   與伺服器 core.js 的 BAG_CAP_* 同步。格數規則沿用 cardCells（素材卡整疊 1 格、角色卡每張 1 格） */
+const BAG_CAP_INIT=100,BAG_CAP_STEP=5,BAG_CAP_MAX=1000,BAG_EXPAND_COST=1;
+/* 體力回復價格：1 魔法石回滿（現行價）；魔法石商店方案（暫定裝飾價，不真扣錢、點了照常入帳） */
+const STAMINA_REFILL_COST=1;
+const STONE_PACKS=[{n:1,price:30},{n:6,price:150},{n:12,price:290},{n:30,price:720},{n:60,price:1450}];
 /* 友情池（2026-12-24 依查考重建）：普通戰鬥 50%／進化素材 30%／經驗素材 15%／稀有 5%。
    只放查證或部分查證可友抽者：大眾臉系列（地精/精靈/蜥蜴/史萊姆/狼人）、
    電話蟲低階（進化素材，二手來源「各式素材」，列部分查證，僅 1-2★）、
@@ -11720,7 +11726,7 @@ function freshPlayer(){
     repId:"c5",profileNote:"",
     owned,team:firstTeam,teams:[firstTeam],teamIdx:0,
     cleared:[],totalPulls:0,lastLogin:todayStr(),lastDailyClear:"",
-    poolIdx:0,poolNoticeSeen:1,friendPts:0,
+    poolIdx:0,poolNoticeSeen:1,friendPts:0,bagCap:BAG_CAP_INIT,claims:[],
     daily:freshDailyState(todayStr()),tutorialDone:[false,false,false],
     dexSeen:[],tower:freshTowerState(),storySeen:[],bossSeen:[],stageOrderV:3,bestComboEver:0,
     news:{cleared:{},emgFirst:{},loopMiles:{},loopBest:0,loopDate:"",opsStarted:false,opsStartDate:""}};
@@ -11744,6 +11750,21 @@ function ownedCards(){return CARDS.filter(isOwned);}
    拆開後每張都完整保留，不增不減）。 */
 function cardCells(m){return isMaterialCard(m)?1:Math.max(1,prog(m).copies||1);}
 function bagUsedCells(){let n=0;ownedCards().forEach(m=>{n+=cardCells(m);});return n;}
+/* 背包容量：舊存檔沒有 bagCap 時用初始值；存檔卡數超過上限不刪卡、只擋新增 */
+function bagCapOf(){return Math.min(BAG_CAP_MAX,Math.max(BAG_CAP_INIT,Math.floor(P.bagCap||BAG_CAP_INIT)));}
+function bagRoomFor(n){return bagUsedCells()+(n||0)<=bagCapOf();}
+function bagFullToast(){toast("背包已滿（"+bagUsedCells()+"/"+bagCapOf()+" 格），先到商店擴充背包容量或分解封印卡");}
+/* 獎賞箱（本機模式）：首通獎勵先進 P.claims、玩家在獎賞頁領取才入帳；
+   雲端模式由伺服器 claims 表管理（見 cloudClaimsCache） */
+function pushClaim(c){
+  if(!Array.isArray(P.claims))P.claims=[];
+  const cl={id:"L"+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36),
+    title:String(c.title||"獎賞").slice(0,40),sub:String(c.sub||"").slice(0,60),
+    stones:Math.max(0,Math.floor(c.stones||0)),berries:Math.max(0,Math.floor(c.berries||0)),
+    cards:Array.isArray(c.cards)?c.cards.filter(id=>CARD_MAP[id]):[],at:Date.now(),claimed:false};
+  P.claims.push(cl);updateRewardBadge();return cl;
+}
+function pendingClaimsLocal(){return (Array.isArray(P.claims)?P.claims:[]).filter(c=>!c.claimed).length;}
 function totalCardCount(){let n=0;ownedCards().forEach(m=>{n+=Math.max(1,prog(m).copies||1);});return n;}
 /* 召喚師等級：經驗表照 player-rank.json（Lv1-100）；體力上限初始 30、升等與空間交替 +1（早期規則） */
 const RANK_EXP=[10, 15, 20, 25, 30, 45, 62, 82, 107, 134, 164, 199, 236, 276, 321, 368, 418, 473, 530, 590, 655, 722, 792, 867, 944, 1024, 1109, 1196, 1286, 1381, 1478, 1578, 1683, 1790, 1900, 2015, 2132, 2252, 2377, 2504, 2634, 2769, 2906, 3046, 3191, 3338, 3488, 3643, 3800, 3960, 4125, 4292, 4462, 4637, 4814, 4994, 5179, 5366, 5556, 5751, 5948, 6148, 6353, 6560, 6770, 6985, 7202, 7422, 7647, 7874, 8104, 8339, 8576, 8816, 9061, 9308, 9558, 9813, 10070, 10330, 10595, 10862, 11132, 11407, 11684, 11964, 12249, 12536, 12826, 13121, 13418, 13718, 14023, 14330, 14640, 14955, 15272, 15592, 15917, 16244];
@@ -14248,70 +14269,121 @@ function islBannerHTML(opts){
 }
 
 /* 商店分類列：與背包收納列同一套 inv-bar；只切換分區顯示，價格／扣款／存檔區不變 */
-let shopCat="all";
-const SHOP_CATS=[["all","全部","shop"],["goods","消耗品","bag"],["save","存檔","scroll"]];
-function shopCatBarHTML(){
-  const small={all:"消耗品・存檔",goods:"1 項",save:"自動存檔"};
-  const hint={all:"顯示：消耗品・存檔",goods:"顯示：消耗品 1 項",save:"顯示：自動存檔與存檔碼"}[shopCat];
-  return '<div class="inv-bar shop-catbar"><div class="inv-elems" role="tablist" aria-label="商店分類">'+
-    SHOP_CATS.map(([k,label,icon])=>'<button class="inv-elem'+(shopCat===k?" on":"")+
-      '" data-shop-cat="'+k+'" role="tab" aria-selected="'+(shopCat===k)+'">'+
-      '<span class="orb-dot" style="background:radial-gradient(circle at 35% 30%,#ffffff88,#1d4a7d 62%)">'+
-      ic(icon)+'</span>'+label+'<small>'+small[k]+'</small></button>').join("")+'</div>'+
-    '<div class="inv-row"><span class="inv-count" data-shop-cat-hint>'+hint+'</span></div></div>';
+/* 商店（2026-12-24 定版，版式照神魔商店截圖）：棕金牌面標題＋藍色圓返回鈕、
+   五列長牌面＋左圖示磚（整列生圖 shop-row-*.webp，文字 HTML 疊加比照封印卡頁）：
+   魔法石商店／封印卡／回復體力／擴充背包容量／擴充朋友上限。舊分類頁（消耗品/存檔）已移除，
+   存檔碼區塊保留在五列下方原樣不動。 */
+/* 黑底金框確認窗（比照封印卡確認窗與分解確認窗的既有樣式） */
+function shopConfirm(title,bodyHTML,okLabel,onOk){
+  showOverlay('<div class="sheet decomp-confirm" role="dialog" aria-label="'+escHtml(title)+'">'+
+    '<button class="close-x" onclick="hideOverlay()" aria-label="關閉">✕</button>'+
+    '<h2>'+escHtml(title)+'</h2><div class="decomp-note">'+bodyHTML+'</div>'+
+    '<div class="dc-confirm-btns"><button class="btn ghost" onclick="hideOverlay()">取消</button>'+
+    '<button class="btn" id="shop-confirm-go">'+escHtml(okLabel||"確定")+'</button></div></div>');
+  const b=$("#shop-confirm-go");
+  if(b)b.onclick=()=>{hideOverlay();onOk();};
 }
-function applyShopCat(){
-  document.querySelectorAll("#tab-shop [data-shop-sec]").forEach(el=>{
-    el.hidden=!(shopCat==="all"||el.dataset.shopSec===shopCat);
+let friendsMeCache=null; /* /friends/me 快取（商店朋友列與社群頁共用） */
+async function fetchFriendsMe(){
+  if(!cloudToken)return null;
+  try{const me=await cloudApi("/friends/me");friendsMeCache=me;return me;}
+  catch(e){return friendsMeCache;}
+}
+/* 魔法石商店方案頁：照神魔買石方案列（藍列圖＋數量/價格/購買鈕）。
+   測試區不真扣錢：點購買確認後魔法石照常入帳（與獎勵照常入帳的現行慣例一致）。 */
+function showStoneShop(){
+  const rows=STONE_PACKS.map((pk,i)=>
+    '<div class="seal-row shop-pack" data-pack="'+i+'" role="button" style="background-image:url(assets/gacha-row-stone.webp)">'+
+    '<span class="sr-main"><span class="sr-name">魔法石 × '+pk.n+'</span>'+
+    '<span class="sr-sub">目前持有 '+stoneBal()+'</span></span>'+
+    '<span class="sr-side"><span class="sr-bal">NT$ '+pk.price+'</span><span class="sr-buy">購買</span></span></div>').join("");
+  showOverlay('<div class="sheet gpage shop-page"><div class="seal-titlebar"><button class="seal-back" onclick="hideOverlay()" aria-label="返回商店"><img src="assets/gacha-back.webp" alt="" draggable="false"></button><span class="st-text">魔法石商店</span></div>'+
+    '<p class="shop-note">測試區方案・不會真的扣款，購買後魔法石照常入帳。</p>'+rows+'</div>');
+  document.querySelectorAll("[data-pack]").forEach(b=>{
+    b.onclick=()=>{
+      const pk=STONE_PACKS[+b.dataset.pack];
+      shopConfirm("購買魔法石","以 NT$ "+pk.price+" 購買 <b>魔法石 × "+pk.n+"</b>？<br>（測試區不會真的扣款）","購買",()=>{
+        P.stones=Math.min(999999,(P.stones||0)+pk.n);
+        try{saveAutoSave(true);}catch(e){}
+        if(cloudToken)cloudSyncUp().catch(()=>{});
+        sfx.levelup();toast("魔法石 +"+pk.n+"（目前 "+stoneBal()+"）");
+        hideOverlay();renderShop();
+      });
+    };
   });
 }
 function renderShop(){
   const box=$("#shop-box");if(!box)return;
   const st=currentStamina(),stMax=maxStamina();
-  /* 商店呈現（神魔式圖文卡）：只改顯示與購買鈕狀態，價格／效果／扣款入帳不變 */
-  const wallet='<div class="shop-wallet">'+
-    '<div class="sw-cell"><span class="sw-ic">'+stoneIc()+'</span><span class="sw-tx">'+
-      '<span class="sw-k">魔法石（無限）</span><div class="sw-v">'+stoneBal()+'</div></span></div>'+
-    '<div class="sw-cell"><span class="sw-ic">'+ic("coin")+'</span><span class="sw-tx">'+
-      '<span class="sw-k">貝里</span><div class="sw-v">'+fmt(P.berries)+'</div></span></div>'+
-    '<div class="sw-cell"><span class="sw-ic">'+ic("heart")+'</span><span class="sw-tx">'+
-      '<span class="sw-k">友情點數</span><div class="sw-v">'+fmt(friendPtsOf(P))+' <small>點</small></div></span></div>'+
-    '</div>';
-  const sec=(icon,title,hint)=>'<div class="shop-sec"><span class="sec-ic">'+ic(icon)+'</span>'+
-    '<h3>'+title+'</h3><span class="sec-line"></span><span class="sec-hint">'+hint+'</span></div>';
-  const priceTag=(cost,lack)=>'<span class="price-tag'+(lack?" lack":"")+'">'+stoneIc()+
-    '<small>魔法石</small> × '+cost+'</span>';
-  /* state: ok 買得起／full 已達上限（體力全滿）／lack 魔法石不足，後兩者禁用不扣款 */
-  const buyBtn=(id,name,state,cost)=>'<button class="claim-btn buy-btn'+
-    (state==="full"?" is-full":state==="lack"?" is-lack":"")+'" id="'+id+'"'+
-    (state==="ok"?"":" disabled")+' aria-label="'+name+
-    (state==="full"?"（體力已全滿）":state==="lack"?"（魔法石不足，還差 "+(cost-P.stones)+" 粒）":"")+'">'+
-    (state==="full"?ic("bolt")+"體力已全滿":state==="lack"?ic("lock")+"魔法石不足・還差 "+(cost-P.stones)+" 粒":ic("shop")+"購買")+'</button>';
-  const item=(art,tag,name,desc,have,cost,btn,off)=>'<div class="shop-item gframe'+(off?" is-off":"")+'">'+
-    '<div class="sic" aria-hidden="true">'+art+'</div>'+
-    '<div class="sbody"><div class="sname-row"><span class="sname">'+name+'</span>'+
-    '<span class="stag">'+tag+'</span></div><div class="sdesc">'+desc+'</div>'+
-    '<div class="shave">'+have+'</div></div>'+
-    '<div class="sbuy">'+priceTag(cost,btn.includes("is-lack"))+btn+'</div></div>';
-  const stState=st>=stMax?"full":"ok"; /* 無限魔法石：不會不足 */
-  box.innerHTML=wallet+shopCatBarHTML()+
-   '<div data-shop-sec="goods">'+
-   sec("bag","消耗品","魔法石兌換・立即入帳")+
-   item('<span class="fp-ic">'+ic("bolt")+'</span>',"即時回復","體力回復",
-     "回復全部體力，馬上再出航。<br>每 5 分鐘自動回復 1 點。",
-     '<span class="have-pill">'+ic("bolt")+'目前體力 '+st+' / '+stMax+'</span>'+
-     (st>=stMax?'<span class="have-pill full">已全滿</span>':""),
-     1,buyBtn("shop-stamina","體力回復",stState,1),stState!=="ok")+
-   '</div>';
-  box.querySelectorAll("[data-shop-cat]").forEach(b=>{
-    b.onclick=()=>{shopCat=b.dataset.shopCat;sfx.ui();renderShop();};
-  });
-  applyShopCat();
-  $("#shop-stamina").onclick=e=>{
-    if(e.currentTarget.disabled||currentStamina()>=maxStamina())return;
-    P.stamina=maxStamina();P.staminaAt=Date.now();
-    sfx.levelup();toast("體力全滿，出航！");renderMap();
+  const used=bagUsedCells(),cap=bagCapOf();
+  const sealPulls=INF_STONES?"∞":String(Math.floor((P.stones||0)/5));
+  const fm=friendsMeCache;
+  const friendSub=!cloudToken?"登入雲端帳號後可用":
+    fm?("目前好友 "+fm.friendCount+" / "+fm.friendCap+" 人・1 魔法石 +5 人"):"讀取中…・1 魔法石 +5 人";
+  const row=(img,id,name,sub,side,badge)=>
+    '<div class="seal-row shop-row" id="'+id+'" role="button" aria-label="'+escHtml(name)+'" style="background-image:url(assets/'+img+')">'+
+    '<span class="sr-main"><span class="sr-name">'+name+'</span><span class="sr-sub">'+sub+'</span></span>'+
+    (side?'<span class="sr-side">'+side+'</span>':"")+
+    (badge?'<span class="sr-badge">'+badge+'</span>':"")+'</div>';
+  box.innerHTML=
+    row("shop-row-stone.webp","shop-go-stones","魔法石商店","目前持有 "+stoneBal(),'<span class="sr-arrow">›</span>')+
+    row("shop-row-seal.webp","shop-go-seal","封印卡","魔法石封印・友情封印",'<span class="sr-arrow">›</span>',sealPulls)+
+    row("shop-row-stamina.webp","shop-stamina","回復體力","目前體力 "+st+" / "+stMax+"・每 5 分鐘自動回復 1 點",
+      st>=stMax?'<span class="sr-bal">體力已全滿</span>':'<span class="sr-bal">'+stoneIc()+' × '+STAMINA_REFILL_COST+'</span>')+
+    row("shop-row-bag.webp","shop-expand-bag","擴充背包容量","目前 "+used+" / "+cap+" 格・每次 +"+BAG_CAP_STEP+" 格",
+      cap>=BAG_CAP_MAX?'<span class="sr-bal">已達上限</span>':'<span class="sr-bal">'+stoneIc()+' × '+BAG_EXPAND_COST+'</span>')+
+    row("shop-row-friend.webp","shop-expand-friend","擴充朋友上限",friendSub,
+      fm&&fm.friendCap>=(300)?'<span class="sr-bal">已達上限</span>':'<span class="sr-bal">'+stoneIc()+' × 1</span>');
+  const back=$("#shop-back");
+  if(back&&!back.dataset.bound){back.dataset.bound="1";back.onclick=()=>{sfx.ui();switchTab("home");};}
+  $("#shop-go-stones").onclick=()=>{sfx.ui();showStoneShop();};
+  $("#shop-go-seal").onclick=()=>{sfx.ui();switchTab("gacha");};
+  $("#shop-stamina").onclick=()=>{
+    if(currentStamina()>=maxStamina()){toast("體力已全滿");return;}
+    sfx.ui();
+    shopConfirm("回復體力","花費 <b>魔法石 × "+STAMINA_REFILL_COST+"</b> 回復全部體力？<br>目前體力 "+currentStamina()+" / "+maxStamina(),"回復",()=>{
+      if(!INF_STONES){
+        if((P.stones||0)<STAMINA_REFILL_COST){toast("魔法石不足");return;}
+        P.stones-=STAMINA_REFILL_COST;
+      }
+      P.stamina=maxStamina();P.staminaAt=Date.now();
+      try{saveAutoSave(true);}catch(e){}
+      if(cloudToken)cloudSyncUp().catch(()=>{});
+      sfx.levelup();toast("體力全滿，出航！");renderShop();renderMap();
+    });
   };
+  $("#shop-expand-bag").onclick=()=>{
+    const c=bagCapOf();
+    if(c>=BAG_CAP_MAX){toast("背包容量已達上限 "+BAG_CAP_MAX+" 格");return;}
+    sfx.ui();
+    shopConfirm("擴充背包容量","花費 <b>魔法石 × "+BAG_EXPAND_COST+"</b>，背包容量由 <b>"+c+" 格</b> 擴充為 <b>"+Math.min(BAG_CAP_MAX,c+BAG_CAP_STEP)+" 格</b>？<br>目前使用 "+bagUsedCells()+" 格","擴充",()=>{
+      if(!INF_STONES){
+        if((P.stones||0)<BAG_EXPAND_COST){toast("魔法石不足");return;}
+        P.stones-=BAG_EXPAND_COST;
+      }
+      P.bagCap=Math.min(BAG_CAP_MAX,bagCapOf()+BAG_CAP_STEP);
+      try{saveAutoSave(true);}catch(e){}
+      if(cloudToken)cloudSyncUp().catch(()=>{});
+      sfx.levelup();toast("背包容量擴充為 "+P.bagCap+" 格");renderShop();
+    });
+  };
+  $("#shop-expand-friend").onclick=async()=>{
+    sfx.ui();
+    if(!cloudToken){toast("先登入雲端帳號，才能擴充朋友上限");cloudLoginFlow();return;}
+    const me=await fetchFriendsMe();
+    if(!me){toast("連線失敗，請再試一次");return;}
+    if(me.friendCap>=300){toast("朋友上限已達最大值");return;}
+    shopConfirm("擴充朋友上限","花費 <b>魔法石 × 1</b>，朋友上限由 <b>"+me.friendCap+" 人</b> 擴充為 <b>"+(me.friendCap+5)+" 人</b>？<br>目前好友 "+me.friendCount+" 人","擴充",async()=>{
+      try{
+        await cloudSyncUp();
+        const r=await cloudApi("/friends/expand",{rev:cloudRev});
+        cloudAdopt(r.save,r.rev);
+        friendsMeCache=Object.assign({},friendsMeCache,{friendCap:r.friendCap});
+        sfx.levelup();toast("朋友上限擴充為 "+r.friendCap+" 人");renderShop();
+      }catch(e){toast("擴充失敗："+cloudErrText(e));}
+    });
+  };
+  if(cloudToken&&!friendsMeCache)fetchFriendsMe().then(me=>{const t=$("#tab-shop");if(me&&t&&!t.hidden)renderShop();});
 }
 function showHowto(){
   const orb=t=>'<i class="howto-orb '+t+'" aria-hidden="true"></i>';
@@ -15165,6 +15237,7 @@ async function doCP9Pull(n){
 async function doCP9PullInner(n){
   if(pulling)return;
   if(!cp9Active()){toast("CP9 限定召喚尚未開放（營運第 47 天限定）");return;}
+  if(!bagRoomFor(n)){bagFullToast();return;}
   pulling=true;
   if(window.__crumb)__crumb("pull-start");
   const seq=++pullSeq,single=n===1;
@@ -15807,6 +15880,7 @@ async function doPull(n){
 async function doPullInner(n){
   const cost=n*5;
   if(pulling)return; /* 無限魔法石：不檢查餘額 */
+  if(!bagRoomFor(n)){bagFullToast();return;} /* 背包滿擋抽卡（與伺服器 BAG_FULL 同規則） */
   pulling=true;
   if(window.__crumb)__crumb("pull-start");
   const seq=++pullSeq;
@@ -16019,6 +16093,7 @@ async function doFriendPull(n,forceKind){
 }
 async function doFriendPullInner(n,forceKind){
   if(pulling)return;
+  if(!bagRoomFor(n)){bagFullToast();return;} /* 背包滿擋抽卡（與伺服器 BAG_FULL 同規則） */
   const res=(cloudOn()&&cloudToken)?await cloudPullFriend(n,forceKind):doFriendPullPure(P,n,null,forceKind);
   if(!res.ok){toast("友情點數不足：需要 "+res.cost+" 點，現有 "+res.before+" 點");beep(180,.15,"square",.08);return;}
   pulling=true;
@@ -18574,6 +18649,17 @@ function sanitizeSave(data){
   out.totalPulls=num(data.totalPulls,0,0,9999999);
   pullLogAbsorb(data.pullLog); /* 舊存檔召喚紀錄搬到獨立 localStorage 欄位 */
   out.friendPts=num(data.friendPts,0,0,FP_CAP);
+  out.bagCap=num(data.bagCap,BAG_CAP_INIT,BAG_CAP_INIT,BAG_CAP_MAX);
+  out.claims=[];
+  if(Array.isArray(data.claims))data.claims.slice(-100).forEach(c=>{
+    if(!plain(c))return;
+    const cs=(v,n)=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,n):"";
+    out.claims.push({id:typeof c.id==="string"?c.id.slice(0,40):("L"+out.claims.length),
+      title:cs(c.title,40)||"獎賞",sub:cs(c.sub,60),
+      stones:num(c.stones,0,0,99999),berries:num(c.berries,0,0,999999999),
+      cards:Array.isArray(c.cards)?c.cards.filter(isCard).slice(0,10):[],
+      at:num(c.at,0,0,9999999999999),claimed:c.claimed===true});
+  });
   out.poolIdx=num(data.poolIdx,0,0,POOLS.length-1);
   out.bestComboEver=num(data.bestComboEver,0,0,999);
   out.stamina=num(data.stamina,base.stamina,0,9999);
@@ -18939,21 +19025,39 @@ async function cloudStageStart(body){
   if(r.save){P.stamina=r.save.stamina;P.staminaAt=r.save.staminaAt;}
   return r;
 }
+/* 戰友失效（已刪好友/對方改代表卡等）：清掉選擇、提示重選並重開戰友名單 */
+function allyInvalidHandled(e){
+  const code=e&&e.body&&e.body.error;
+  if(code!=="BAD_ALLY"&&code!=="NOT_FRIEND"&&code!=="ALLY_NO_REP")return false;
+  battleFriendSel=null;
+  toast("戰友已失效，請重新選擇");
+  return true;
+}
 async function cloudStartMainStage(i){
+  if(bagUsedCells()>=bagCapOf()){bagFullToast();return;} /* 背包滿先擋（伺服器也會 403 BAG_FULL） */
   try{
-    const r=await cloudStageStart({kind:"main",stageIdx:i,friendUsed:!!battleFriendSel});
+    const r=await cloudStageStart({kind:"main",stageIdx:i,allyUid:(battleFriendSel&&battleFriendSel.cloud)?battleFriendSel.allyUid:undefined});
     const def=Object.assign({},STAGES[i],{waves:r.payload.waves,pool:null});
     startBattle(def,{stageIdx:i,cloudPacket:{packetId:r.packetId,sig:r.sig,payload:r.payload}});
-  }catch(e){toast("雲端封包取得失敗："+cloudErrText(e));}
+  }catch(e){
+    if(allyInvalidHandled(e)){showBattleFriendPicker();return;}
+    if(e&&e.body&&e.body.error==="BAG_FULL"){bagFullToast();return;}
+    toast("雲端封包取得失敗："+cloudErrText(e));
+  }
 }
 async function cloudStartNewsBattle(st,diff,state){
+  if(bagUsedCells()>=bagCapOf()){bagFullToast();return;}
   try{
-    const r=await cloudStageStart({kind:"news",stageId:st.id,diffKey:diff.key,emgWhich:state.emgWhich||null,friendUsed:!!battleFriendSel});
+    const r=await cloudStageStart({kind:"news",stageId:st.id,diffKey:diff.key,emgWhich:state.emgWhich||null,allyUid:(battleFriendSel&&battleFriendSel.cloud)?battleFriendSel.allyUid:undefined});
     const def=(newsPrepCtx&&newsPrepCtx.stageId===st.id&&newsPrepCtx.diffKey===diff.key)?newsPrepCtx.def:newsBuildDef(st,diff.key);
     newsPrepCtx=null;
     def.waves=r.payload.waves;
     startBattle(def,{news:{stageId:st.id,diff:diff.key,emgWhich:state.emgWhich||null},banOrb:st.banOrb||null,cloudPacket:{packetId:r.packetId,sig:r.sig,payload:r.payload}});
-  }catch(e){toast("雲端封包取得失敗："+cloudErrText(e));}
+  }catch(e){
+    if(allyInvalidHandled(e)){showNewsPrep(st.id,diff.key);return;}
+    if(e&&e.body&&e.body.error==="BAG_FULL"){bagFullToast();return;}
+    toast("雲端封包取得失敗："+cloudErrText(e));
+  }
 }
 async function cloudSettleThenVictory(){
   const st=S,cp=st&&st._cloud;if(!cp)return;
@@ -19229,6 +19333,7 @@ function scaleWaves(def,atkK,hpK){
 function startStage(i){
   if(sailing)return;
   if(!stageUnlocked(i)){toast(stageLockReason(i));return;}
+  if(bagUsedCells()>=bagCapOf()){bagFullToast();return;} /* 背包滿擋進關（掉卡無處放） */
   if(teamFilled()<5){toast("隊伍 "+((P.teamIdx||0)+1)+" 未編滿（"+teamFilled()+"/5），先編滿再出航");
     hideOverlay();switchTab("team");return;}
   if(teamCost()>teamCapacity()){toast("隊伍空間超過上限，先去編隊調整");switchTab("team");return;}
@@ -24378,7 +24483,7 @@ function newsVictory(before){
   let drops=[],stones=0,first=false,loopInfo=null,fpGain=0,skillUps=[];
   if(!S.lootGiven){
     S.lootGiven=true;
-    if(S.battleFriend)fpGain=addFriendPtsPure(P,FP_HELPER_CLEAR); /* 帶戰友通關友情點數 +10（比照主線結算） */
+    if(S.battleFriend)fpGain=addFriendPtsPure(P,FP_HELPER_CLEAR); /* 帶戰友通關友情點數 +50（2026-12-24 使用者定版，比照主線結算） */
     if(st.cat==="loop"){loopInfo=newsLoopSettle(S.waves.length);drops=loopInfo.drops;stones=loopInfo.stones;}
     else{
       drops=newsRollDrops(st,S.stageDef);
@@ -24611,6 +24716,7 @@ function startNewsBattle(stageId,diffKey){
   const diff=st.diffs.find(d=>d.key===diffKey)||st.diffs[0];
   if(teamFilled()<5){toast("隊伍未編滿（"+teamFilled()+"/5），先編滿再出航");hideOverlay();switchTab("team");return;}
   if(teamCost()>teamCapacity()){toast("隊伍空間超過上限，先去編隊調整");switchTab("team");return;}
+  if(bagUsedCells()>=bagCapOf()){bagFullToast();return;}
   if(currentStamina()<diff.stamina){toast("體力不足（需要 "+diff.stamina+"）");hideOverlay();switchTab("shop");return;}
   spendStamina(diff.stamina);
   if(st.cat==="loop")ensureNews().loopDate=todayStr();
@@ -27919,6 +28025,46 @@ body:has(#tab-decomp:not([hidden])) #playerbar{margin:0}
 .ritual-rare.rare4{background:linear-gradient(92deg,#ff5f6d,#ffc371,#8be04e,#4dd8ff,#b18cff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.7))}
 .pull-title.friend-result{background:url("assets/gacha-title-plaque.webp") center/contain no-repeat;min-height:56px;display:flex;align-items:center;justify-content:center;font-size:21px;padding:6px 34px;color:#ffe9a8;text-shadow:0 2px 4px rgba(0,0,0,.85),0 0 12px rgba(255,190,88,.35)}
 .fp-remain{display:block;width:fit-content;margin:0 auto 10px;background:#05070c;border:1.5px solid #8a6d2f;border-radius:8px;color:#ffe9a8;padding:6px 18px;font-size:14px}
+</style>
+
+<style id="shop-rewards-social-style">
+/* 商店五列／獎賞箱／社群頁（2026-12-24）：牌面與列圖皆生圖素材，CSS 只排版定位與文字疊加 */
+.shop-row{height:74px;margin:0 0 10px}
+.shop-row .sr-main{padding-left:23%}
+.shop-row .sr-name{font-size:19px}
+.sr-arrow{font-size:26px;font-weight:900;color:#ffe9a8;text-shadow:0 2px 5px rgba(0,0,0,.8);padding-right:14px}
+.sr-badge{position:absolute;top:-7px;right:-4px;z-index:3;min-width:26px;height:26px;padding:0 6px;border-radius:99px;background:#c22424;color:#fff;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 7px rgba(0,0,0,.55);border:1.5px solid #ffd9d9}
+.sr-buy{font-size:12.5px;font-weight:900;color:#2a1600;background:linear-gradient(180deg,#ffe9a8,#f2b33d);border-radius:99px;padding:4px 14px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.shop-pack{height:74px;margin:0 0 10px;width:100%;text-align:left;font-family:inherit;border:none}
+.shop-note{font-size:12px;color:#c9b896;margin:0 2px 10px}
+.shop-page .seal-titlebar{margin-bottom:10px}
+/* 獎賞箱 */
+.reward-row{position:relative;height:74px;border-radius:13px;display:flex;align-items:center;background-repeat:no-repeat;background-position:center;background-size:100% 100%;margin:0 0 10px}
+.reward-row .sr-main{padding-left:23%}
+.reward-claim{flex:none;margin-right:12px;font-family:inherit;font-size:14.5px;font-weight:900;color:#06231c;background:linear-gradient(180deg,#7de8c3,#2fbf96);border:none;border-radius:10px;padding:10px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.reward-got{flex:none;margin-right:12px;font-size:13px;font-weight:900;color:#ffe9a8;text-shadow:0 1px 4px rgba(0,0,0,.9);white-space:nowrap}
+.reward-empty{font-size:13.5px;color:#c9b896;text-align:center;padding:22px 0 8px}
+.reward-all{width:100%;margin:2px 0 12px}
+/* 主畫面捷徑紅點 */
+.shortcut{position:relative}
+.shortcut .sc-badge{position:absolute;top:-5px;right:-2px;z-index:3;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#c22424;color:#fff;font-size:11.5px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.55);border:1.5px solid #ffd9d9}
+/* 社群頁 */
+.social-tabs{display:flex;gap:6px;margin:0 0 12px}
+.social-tab{flex:1;font-family:inherit;font-size:13.5px;font-weight:900;color:#c9b896;background:rgba(7,16,28,.85);border:1px solid rgba(232,179,75,.35);border-radius:10px;padding:9px 2px;cursor:pointer;position:relative}
+.social-tab.on{color:#2a1600;background:linear-gradient(180deg,#ffe9a8,#f2b33d);border-color:#f2b33d}
+.social-tab .sc-badge{position:absolute;top:-6px;right:-2px;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#c22424;color:#fff;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;border:1.5px solid #ffd9d9}
+.social-row{display:flex;align-items:center;gap:10px;background:rgba(7,16,28,.92);border:1px solid rgba(232,179,75,.35);border-radius:12px;padding:8px 10px;margin:0 0 8px}
+.social-row .bag-thumb{width:52px;flex:none}
+.social-info{flex:1;min-width:0}
+.social-name{font-size:14.5px;font-weight:900;color:#fff3da;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.social-sub{font-size:11.5px;color:#c9b896;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.social-btn{flex:none;font-family:inherit;font-size:12.5px;font-weight:900;border-radius:9px;padding:8px 12px;cursor:pointer;border:1px solid rgba(232,179,75,.5);background:rgba(30,22,8,.9);color:#ffe9a8}
+.social-btn.go{color:#2a1600;background:linear-gradient(180deg,#ffe9a8,#f2b33d);border-color:#f2b33d}
+.social-btn.danger{color:#ffb4b4;border-color:rgba(255,120,120,.5)}
+.social-search{display:flex;gap:8px;margin:0 0 12px}
+.social-search input{flex:1;min-width:0;font-family:inherit;font-size:14px;color:#fff3da;background:rgba(7,16,28,.92);border:1px solid rgba(232,179,75,.45);border-radius:10px;padding:10px 12px}
+.social-h{font-size:13px;font-weight:900;color:#ffe9a8;letter-spacing:.08em;margin:14px 2px 8px}
+.social-note{font-size:12.5px;color:#c9b896;line-height:1.6;margin:0 2px 10px}
 </style>
 <style id="fx-lite-style">
 /* iOS/觸控裝置：抽卡拖曳時的光暈模糊半徑上限（原本最高約 170px，iOS WebKit 每幀重算會把畫面程序打死） */
