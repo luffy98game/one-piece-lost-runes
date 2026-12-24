@@ -10497,7 +10497,7 @@ function bfClone(f){
   const m=CARD_MAP[f.card];if(!m)return null;
   return Object.assign({},m,{_bf:f});
 }
-function bfSkillCd(m){return skillCdOf(bfClone({card:m.id}),m.skills[0]);}
+function bfSkillCd(m){const f=(battleFriendSel&&battleFriendSel.card===m.id)?battleFriendSel:{card:m.id};return skillCdOf(bfClone(f),m.skills[0]);}
 function teamPowerWithFriend(){
   if(!battleFriendSel)return teamPower();
   const save=TEAM;TEAM=save.concat(bfClone());
@@ -10518,7 +10518,7 @@ function battleFriendSlotEl(stageIdx){
      不用舊 bf-ava／bf-allmax 另一套標示；_bf 的鎖定徽章不是玩家最愛，移除不顯示 */
   const el=memberEl(bfClone(),false,()=>{sfx.ui();showBattleFriendPicker(stageIdx);},"bag");
   el.id="bf-slot";el.classList.add("bf-slot");
-  el.setAttribute("aria-label","戰友 "+f.name+"，代表卡 "+m.name+"，Lv.最大 All Max，點按改選或移除戰友");
+  el.setAttribute("aria-label","戰友 "+f.name+"，代表卡 "+m.name+"，"+(f.snapLv?("Lv."+f.snapLv+"，技能 Lv."+f.snapSkillLv):"Lv.最大 All Max")+"，點按改選或移除戰友");
   el.querySelectorAll(".thumb-badge").forEach(n=>n.remove());
   const cdEl=document.createElement("span");cdEl.className="tm-cd";
   cdEl.textContent="CD "+bfSkillCd(m);el.appendChild(cdEl);
@@ -10532,7 +10532,7 @@ function battleFriendLineHTML(){
     return '<p class="bf-line">點第 6 格「＋」選戰友，帶戰友通關友情點數 +'+FP_HELPER_CLEAR+'；不選也可直接出航。</p>';
   const f=battleFriendSel,m=CARD_MAP[f.card];
   return '<p class="bf-line on">戰友 <b>'+escHtml(f.name)+'</b>（UID '+f.uid+'）・代表卡 '+
-    escHtml(m.name)+' '+'★'.repeat(m.stars)+' Lv.最大 All Max・隊長技「'+escHtml(m.leader)+'」'+
+    escHtml(m.name)+' '+'★'.repeat(m.stars)+' '+(f.snapLv?("Lv."+f.snapLv+"・技 Lv."+f.snapSkillLv):"Lv.最大 All Max")+'・隊長技「'+escHtml(m.leader)+'」'+
     escHtml(m.leaderDesc)+'・點戰友格可改選／移除</p>';
 }
 let bfSortMode=0; /* 0推薦隊長 1朋友等級 2代表卡星數（只排序顯示，不改戰友資料） */
@@ -10541,27 +10541,45 @@ function bfReturnPrep(stageIdx){
   if(bfPrepReturn){bfPrepReturn();return;}
   showStageDetail(stageIdx);
 }
+/* 雲端好友名單（登入時 picker 改吃好友系統）：bfCloudList=null 表示未載入/本機模式 */
+let bfCloudList=null,bfCloudLoading=false;
+function bfSourceList(){return bfCloudList||BATTLE_FRIENDS;}
+async function loadBfCloudList(stageIdx){
+  try{
+    const r=await cloudApi("/friends/list");
+    bfCloudList=(r.friends||[]).filter(p=>p.rep&&p.rep.cardId&&CARD_MAP[p.rep.cardId]).map(p=>({
+      name:p.playerName,uid:p.uid,rank:0,card:p.rep.cardId,cloud:true,allyUid:p.uid,
+      snapLv:p.rep.lv,snapSkillLv:p.rep.skillLv,isNpc:!!p.isNpc}));
+  }catch(e){bfCloudList=null;toast("好友名單讀取失敗，先用本機戰友");}
+  bfCloudLoading=false;
+  if(document.querySelector(".bf-page"))showBattleFriendPicker(stageIdx);
+}
 function showBattleFriendPicker(stageIdx){
-  const order=BATTLE_FRIENDS.map((f,i)=>i);
-  if(bfSortMode===1)order.sort((a,b)=>BATTLE_FRIENDS[b].rank-BATTLE_FRIENDS[a].rank);
-  else if(bfSortMode===2)order.sort((a,b)=>CARD_MAP[BATTLE_FRIENDS[b].card].stars-CARD_MAP[BATTLE_FRIENDS[a].card].stars||BATTLE_FRIENDS[b].rank-BATTLE_FRIENDS[a].rank);
+  if(cloudToken&&!bfCloudList&&!bfCloudLoading){bfCloudLoading=true;loadBfCloudList(stageIdx);}
+  const SRC=bfSourceList();
+  const order=SRC.map((f,i)=>i);
+  if(bfSortMode===1)order.sort((a,b)=>SRC[b].rank-SRC[a].rank);
+  else if(bfSortMode===2)order.sort((a,b)=>CARD_MAP[SRC[b].card].stars-CARD_MAP[SRC[a].card].stars||SRC[b].rank-SRC[a].rank);
   const rows=order.map(i=>{
-    const f=BATTLE_FRIENDS[i],m=CARD_MAP[f.card],sel=battleFriendSel===f;
+    const f=SRC[i],m=CARD_MAP[f.card],sel=battleFriendSel===f;
     const minis=[1,2,3].map(k=>{
-      const fm=CARD_MAP[BATTLE_FRIENDS[(i+k)%BATTLE_FRIENDS.length].card];
+      const fm=CARD_MAP[SRC[(i+k)%SRC.length].card];
       return '<span class="bf-mini">'+bagThumbHTML(fm,{mini:true,cd:true})+'</span>';}).join("");
     return '<button class="bf-row'+(sel?" sel":"")+'" data-bf="'+i+'" aria-label="選戰友 '+
-      escHtml(f.name)+'，代表卡 '+escHtml(m.name)+'，'+m.stars+' 星，Lv.最大，All Max">'+
-     '<span class="bf-rank">朋友 Lv. '+f.rank+'</span>'+
+      escHtml(f.name)+'，代表卡 '+escHtml(m.name)+'，'+m.stars+' 星，'+(f.snapLv?("Lv."+f.snapLv):"Lv.最大，All Max")+'">'+
+     '<span class="bf-rank">'+(f.cloud?(f.isNpc?"NPC 戰友":"雲端好友"):"朋友 Lv. "+f.rank)+'</span>'+
      '<span class="bf-lead">'+bagThumbHTML(bfClone(f),{cd:true})+'</span>'+
      '<span class="bf-body">'+
       '<span class="bf-top"><b>'+escHtml(f.name)+'</b>'+
       '<span class="bf-minis">'+minis+'</span></span>'+
       '<span class="bf-subrow"><span class="bf-chip bf-chip-skill">消除符石</span>'+
       '<span class="bf-chip bf-chip-title">'+escHtml(m.leader)+'</span></span>'+
-      '<span class="bf-card">'+escHtml(m.name)+' <i>'+'★'.repeat(m.stars)+'</i> Lv.最大・UID '+f.uid+'</span>'+
+      '<span class="bf-card">'+escHtml(m.name)+' <i>'+'★'.repeat(m.stars)+'</i> '+(f.snapLv?("Lv."+f.snapLv+"・技 Lv."+f.snapSkillLv):"Lv.最大")+'・UID '+f.uid+'</span>'+
      '</span>'+(sel?'<span class="bf-sel-tag">已選</span>':"")+'</button>';
   }).join("");
+  const srcNote=bfCloudList
+    ?(bfCloudList.length?'':'<p class="bf-line">還沒有好友代表卡可用，先去主畫面「社群」加好友並請對方設定代表卡。</p>')
+    :(cloudToken?'<p class="bf-line">好友名單讀取中…</p>':'<p class="bf-line">目前是本機戰友；登入雲端帳號後可加真好友、用好友的代表卡出戰（通關 +'+FP_HELPER_CLEAR+' 友情點）。</p>');
   const sortLabel=["推薦隊長","朋友等級","代表卡星數"][bfSortMode];
   showOverlay('<div class="gpage bf-page sheet bf-sheet bf-sheet2">'+
    '<div class="ss-title bf-head"><button class="ss-back" id="bf-close" aria-label="返回戰鬥準備">'+
@@ -10571,7 +10589,7 @@ function showBattleFriendPicker(stageIdx){
    '<img src="'+assetURL("assets/8dba5a5e19f36ae426d940ad888258ad.webp")+'" alt="">'+sortLabel+'</button>'+
    '<button class="bf-filter" id="bf-filter" aria-label="篩選">'+
    '<img src="'+assetURL("assets/5c9afc044ed934dc95d4456216a90704.webp")+'" alt=""></button></div>'+
-   '<div class="gp-scroll"><div class="bf-list" id="bf-list">'+rows+
+   '<div class="gp-scroll"><div class="bf-list" id="bf-list">'+srcNote+rows+
    '<button class="bf-none'+(!battleFriendSel?" sel":"")+'" id="bf-none">'+
      (battleFriendSel?"移除戰友（不帶戰友出航）":"不選戰友，直接出航")+'</button></div></div>'+
    '<div class="bf-bottom">'+
@@ -10588,7 +10606,7 @@ function showBattleFriendPicker(stageIdx){
   $("#bf-none").onclick=()=>{battleFriendSel=null;sfx.pick();bfReturnPrep(stageIdx);};
   document.querySelectorAll("[data-bf]").forEach(b=>{
     b.onclick=()=>{
-      battleFriendSel=BATTLE_FRIENDS[+b.dataset.bf];
+      battleFriendSel=bfSourceList()[+b.dataset.bf];
       sfx.levelup();bfReturnPrep(stageIdx);
     };
   });
@@ -11739,8 +11757,12 @@ function freshPlayer(){
 }
 let P=freshPlayer();syncTeam();
 function prog(m){
-  if(m&&m._bf)
+  if(m&&m._bf){
+    /* 雲端好友代表卡：用對方設定代表卡當下的等級/技能等級快照（snapLv/snapSkillLv）；
+       本機假戰友（無快照）維持滿等滿技 */
+    if(m._bf.snapLv)return {lv:m._bf.snapLv,skillLv:m._bf.snapSkillLv||1,skillRounds:0,locked:true,copies:1,evo:0};
     return {lv:maxLvOf(m),skillLv:maxSlOf(m),skillRounds:0,locked:true,copies:1,evo:0};
+  }
   return P.owned[m.id]||{lv:1,skillLv:1,skillRounds:0,locked:false,copies:0,evo:0};
 }
 function ensureDaily(){
@@ -14292,7 +14314,7 @@ function shopConfirm(title,bodyHTML,okLabel,onOk){
 let friendsMeCache=null; /* /friends/me 快取（商店朋友列與社群頁共用） */
 async function fetchFriendsMe(){
   if(!cloudToken)return null;
-  try{const me=await cloudApi("/friends/me");friendsMeCache=me;return me;}
+  try{const r=await cloudApi("/friends/me");const me=r.profile||r;friendsMeCache=me;return me;}
   catch(e){return friendsMeCache;}
 }
 /* 魔法石商店方案頁：照神魔買石方案列（藍列圖＋數量/價格/購買鈕）。
@@ -14496,7 +14518,157 @@ async function claimAllRewards(){
 }
 {const rb=$("#btn-rewards");if(rb)rb.onclick=()=>{sfx.ui();showRewards();};
  const sb=$("#btn-social");if(sb)sb.onclick=()=>{sfx.ui();showSocial();};}
-setTimeout(()=>{try{refreshCloudClaims();}catch(e){}},1600); /* 開機後（所有 script 宣告完成）才讀雲端獎賞數；cloudToken 在後段 script 才宣告，頂層不可直讀 */
+setTimeout(()=>{try{refreshCloudClaims();refreshSocialBadge();}catch(e){}},1600); /* 開機後（所有 script 宣告完成）才讀雲端獎賞/申請數；cloudToken 在後段 script 才宣告，頂層不可直讀 */
+
+/* ================= 社群（好友系統客戶端，2026-12-24） =================
+   四分頁：好友名單／申請／搜尋／我的代表卡。資料全走伺服器 /friends/*；
+   未登入雲端時顯示登入提示（本機假戰友仍可照常用）。 */
+let socialTab="list";
+let socialData={me:null,list:null,reqs:null,discover:null};
+function updateSocialBadge(){
+  const n=socialData.reqs?socialData.reqs.incoming.length:0;
+  const b=$("#social-badge");
+  if(b){b.hidden=!(n>0);b.textContent=n>99?"99+":String(n);}
+}
+async function refreshSocialBadge(){
+  if(!cloudToken)return;
+  try{const r=await cloudApi("/friends/requests");socialData.reqs=r;updateSocialBadge();}
+  catch(e){}
+}
+function socialRepThumb(p){
+  if(!p||!p.rep||!p.rep.cardId||!CARD_MAP[p.rep.cardId])return '<span class="bag-thumb"><span class="bt-empty">未設定</span></span>';
+  const pseudo=Object.assign({},CARD_MAP[p.rep.cardId],{_bf:{snapLv:p.rep.lv,snapSkillLv:p.rep.skillLv}});
+  return bagThumbHTML(pseudo,{cd:true});
+}
+function socialRowHTML(p,actionsHTML){
+  return '<div class="social-row">'+socialRepThumb(p)+
+    '<span class="social-info"><span class="social-name">'+escHtml(p.playerName||p.name||"")+(p.isNpc?' <span class="bf-chip bf-chip-title">NPC</span>':"")+'</span>'+
+    '<span class="social-sub">'+(p.rep&&p.rep.card?escHtml(p.rep.card.name)+" Lv."+(p.rep.lv||1)+"・技 Lv."+(p.rep.skillLv||1):"尚未設定代表卡")+'・UID '+escHtml(p.uid)+'</span></span>'+
+    (actionsHTML||"")+'</div>';
+}
+function socialShell(bodyHTML){
+  const inc=socialData.reqs?socialData.reqs.incoming.length:0;
+  const tab=(k,label,badge)=>'<button class="social-tab'+(socialTab===k?" on":"")+'" data-social-tab="'+k+'">'+label+(badge?'<span class="sc-badge">'+badge+'</span>':"")+'</button>';
+  showOverlay('<div class="sheet gpage social-page"><div class="seal-titlebar"><button class="seal-back" onclick="hideOverlay()" aria-label="返回"><img src="assets/gacha-back.webp" alt="" draggable="false"></button><span class="st-text">社群</span></div>'+
+    (socialData.me?'<p class="social-note">我的 UID：<b>'+escHtml(socialData.me.uid)+'</b>・'+escHtml(socialData.me.playerName||"")+'・好友 '+socialData.me.friendCount+' / '+socialData.me.friendCap+' 人</p>':"")+
+    '<div class="social-tabs">'+tab("list","好友名單")+tab("reqs","申請",inc||"")+tab("search","搜尋")+tab("rep","我的代表卡")+'</div>'+
+    '<div id="social-body">'+bodyHTML+'</div></div>');
+  document.querySelectorAll("[data-social-tab]").forEach(b=>{
+    b.onclick=()=>{sfx.ui();showSocial(b.dataset.socialTab);};
+  });
+}
+async function showSocial(tab){
+  if(tab)socialTab=tab;
+  if(!cloudToken){
+    showOverlay('<div class="sheet gpage social-page"><div class="seal-titlebar"><button class="seal-back" onclick="hideOverlay()" aria-label="返回"><img src="assets/gacha-back.webp" alt="" draggable="false"></button><span class="st-text">社群</span></div>'+
+      '<p class="social-note">登入雲端帳號後可以加真好友、借好友的代表卡當戰友（借用通關 +'+FP_HELPER_CLEAR+' 友情點）。<br>未登入時，戰鬥準備仍可使用本機戰友。</p>'+
+      '<button class="btn" id="social-login">登入雲端帳號</button></div>');
+    const lb=$("#social-login");
+    if(lb)lb.onclick=()=>{hideOverlay();cloudLoginFlow();};
+    return;
+  }
+  socialShell('<p class="shop-note">讀取中…</p>');
+  try{
+    const [meR,list,reqs]=await Promise.all([cloudApi("/friends/me"),cloudApi("/friends/list"),cloudApi("/friends/requests")]);
+    const me=meR.profile||meR;
+    socialData.me=me;socialData.list=list.friends||[];socialData.reqs=reqs;
+    friendsMeCache=me;updateSocialBadge();
+    if(socialTab==="search"&&!socialData.discover){
+      try{const d=await cloudApi("/friends/discover");socialData.discover=d.npc||[];}catch(e){socialData.discover=[];}
+    }
+  }catch(e){socialShell('<p class="reward-empty">連線失敗，請再試一次。</p>');return;}
+  socialRenderBody();
+}
+function socialRenderBody(){
+  let h="";
+  if(socialTab==="list"){
+    const L=socialData.list||[];
+    h=L.length?L.map(p=>socialRowHTML(p,'<button class="social-btn danger" data-friend-remove="'+escHtml(p.uid)+'">刪除</button>')).join("")
+      :'<p class="reward-empty">還沒有好友<br>到「搜尋」加 NPC 戰友或用 UID 加真好友。</p>';
+  }else if(socialTab==="reqs"){
+    const R=socialData.reqs||{incoming:[],outgoing:[]};
+    h='<div class="social-h">收到的申請</div>'+
+      (R.incoming.length?R.incoming.map(r=>socialRowHTML(r.from,'<button class="social-btn go" data-req-accept="'+r.id+'">接受</button><button class="social-btn danger" data-req-reject="'+r.id+'">拒絕</button>')).join(""):'<p class="social-note">沒有待處理的申請。</p>')+
+      '<div class="social-h">我送出的申請</div>'+
+      (R.outgoing.length?R.outgoing.map(r=>socialRowHTML(r.to,'<button class="social-btn" data-req-cancel="'+r.id+'">取消</button>')).join(""):'<p class="social-note">沒有送出中的申請。</p>');
+  }else if(socialTab==="search"){
+    h='<div class="social-search"><input id="social-q" type="text" placeholder="輸入 UID 或名字搜尋玩家" aria-label="搜尋玩家"><button class="social-btn go" id="social-go">搜尋</button></div>'+
+      '<div id="social-results"></div>'+
+      '<div class="social-h">推薦戰友（NPC・免申請直接加）</div>'+
+      ((socialData.discover||[]).map(p=>socialRowHTML(p,
+        p.relation==="friend"?'<span class="social-sub">已是好友</span>':'<button class="social-btn go" data-player-add="'+escHtml(p.uid)+'">加好友</button>')).join("")||'<p class="social-note">沒有推薦名單。</p>');
+  }else if(socialTab==="rep"){
+    const me=socialData.me||{};
+    h='<div class="social-h">目前代表卡</div>'+
+      (me.rep?socialRowHTML({playerName:me.playerName,uid:me.uid,rep:me.rep},""):'<p class="social-note">尚未設定代表卡。設定後，好友借你的代表卡通關，你就是他們的戰友。</p>')+
+      '<button class="btn" id="rep-pick" style="width:100%;margin:6px 0 8px">從背包選代表卡</button>'+
+      (me.rep?'<button class="btn ghost" id="rep-clear" style="width:100%">清除代表卡</button>':"")+
+      '<p class="social-note">代表卡的等級與技能等級以設定當下為準（之後養成不會自動更新，要重新設定）。</p>';
+  }
+  socialShell(h);
+  socialBindBody();
+}
+function socialBindBody(){
+  document.querySelectorAll("[data-friend-remove]").forEach(b=>{
+    b.onclick=()=>{const uid=b.dataset.friendRemove;
+      shopConfirm("刪除好友","確定要刪除這位好友嗎？之後要重新申請才能再加回來。","刪除",async()=>{
+        try{await cloudApi("/friends/remove",{uid});bfCloudList=null;toast("已刪除好友");showSocial("list");}
+        catch(e){toast("刪除失敗："+cloudErrText(e));}
+      });};
+  });
+  const reqAct=(attr,path,okMsg)=>{document.querySelectorAll("["+attr+"]").forEach(b=>{
+    b.onclick=async()=>{try{await cloudApi(path,{requestId:+b.getAttribute(attr)});bfCloudList=null;toast(okMsg);showSocial("reqs");}
+      catch(e){toast("操作失敗："+cloudErrText(e));}};});};
+  reqAct("data-req-accept","/friends/accept","已接受申請，成為好友");
+  reqAct("data-req-reject","/friends/reject","已拒絕申請");
+  reqAct("data-req-cancel","/friends/cancel","已取消申請");
+  document.querySelectorAll("[data-player-add]").forEach(b=>{
+    b.onclick=async()=>{try{const r=await cloudApi("/friends/request",{uid:b.dataset.playerAdd});
+        bfCloudList=null;
+        if(socialData.discover){const d=socialData.discover.find(p=>p.uid===b.dataset.playerAdd);if(d)d.relation=r.direct?"friend":"pending_out";}
+        toast(r.direct?"已加為好友":"申請已送出");showSocial(socialTab);}
+      catch(e){toast("加好友失敗："+cloudErrText(e));}};
+  });
+  const go=$("#social-go");
+  if(go)go.onclick=async()=>{
+    const q=($("#social-q")||{}).value||"";
+    if(!q.trim()){toast("先輸入 UID 或名字");return;}
+    const box=$("#social-results");if(box)box.innerHTML='<p class="shop-note">搜尋中…</p>';
+    try{
+      const r=await cloudApi("/friends/search?q="+encodeURIComponent(q.trim()));
+      const res=r.results||[];
+      if(box)box.innerHTML=res.length?res.map(p=>socialRowHTML(p,
+        p.relation==="friend"?'<span class="social-sub">已是好友</span>'
+        :p.relation==="self"?'<span class="social-sub">你自己</span>'
+        :p.relation==="pending_out"?'<span class="social-sub">已送出申請</span>'
+        :p.relation==="pending_in"?'<span class="social-sub">對方已申請・去申請頁處理</span>'
+        :'<button class="social-btn go" data-player-add="'+escHtml(p.uid)+'">'+(p.isNpc?"直接加":"申請")+'</button>')).join("")
+        :'<p class="social-note">找不到符合的玩家。</p>';
+      socialBindBody();
+    }catch(e){if(box)box.innerHTML='<p class="social-note">搜尋失敗，請再試一次。</p>';}
+  };
+  const pick=$("#rep-pick");
+  if(pick)pick.onclick=()=>showRepPicker();
+  const clr=$("#rep-clear");
+  if(clr)clr.onclick=async()=>{try{await cloudApi("/friends/rep",{cardId:null});friendsMeCache=null;bfCloudList=null;toast("代表卡已清除");showSocial("rep");}
+    catch(e){toast("清除失敗："+cloudErrText(e));}};
+}
+/* 代表卡選擇：從背包角色卡挑一張（背包同規格縮圖） */
+function showRepPicker(){
+  const cards=ownedCards().filter(m=>!isMaterialCard(m));
+  const cells=cards.map(m=>'<button class="rep-cell" data-rep-card="'+m.id+'" aria-label="設 '+escHtml(m.name)+' 為代表卡">'+bagThumbHTML(m,{cd:true})+'<span class="rep-cell-name">'+escHtml(m.name)+'</span></button>').join("");
+  showOverlay('<div class="sheet gpage social-page"><div class="seal-titlebar"><button class="seal-back" id="rep-back" aria-label="返回社群"><img src="assets/gacha-back.webp" alt="" draggable="false"></button><span class="st-text">選代表卡</span></div>'+
+    (cards.length?'<div class="rep-grid">'+cells+'</div>':'<p class="reward-empty">背包裡還沒有角色卡。</p>')+'</div>');
+  const back=$("#rep-back");
+  if(back)back.onclick=()=>{sfx.ui();showSocial("rep");};
+  document.querySelectorAll("[data-rep-card]").forEach(b=>{
+    b.onclick=async()=>{try{const r=await cloudApi("/friends/rep",{cardId:b.dataset.repCard});
+        friendsMeCache=null;bfCloudList=null;
+        if(socialData.me)socialData.me.rep=r.rep;
+        sfx.levelup();toast("代表卡已設定");showSocial("rep");}
+      catch(e){toast("設定失敗："+cloudErrText(e));}};
+  });
+}
 
 function showHowto(){
   const orb=t=>'<i class="howto-orb '+t+'" aria-hidden="true"></i>';
@@ -28198,6 +28370,17 @@ body:has(#tab-decomp:not([hidden])) #playerbar{margin:0}
 .social-search input{flex:1;min-width:0;font-family:inherit;font-size:14px;color:#fff3da;background:rgba(7,16,28,.92);border:1px solid rgba(232,179,75,.45);border-radius:10px;padding:10px 12px}
 .social-h{font-size:13px;font-weight:900;color:#ffe9a8;letter-spacing:.08em;margin:14px 2px 8px}
 .social-note{font-size:12.5px;color:#c9b896;line-height:1.6;margin:0 2px 10px}
+.rep-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px}
+.rep-cell{background:none;border:none;padding:0;cursor:pointer;font-family:inherit}
+.rep-cell .bag-thumb{width:100%}
+.rep-cell-name{display:block;font-size:11px;font-weight:700;color:#f3e7cf;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-empty{display:flex;align-items:center;justify-content:center;height:100%;font-size:10.5px;color:#8fa3bd}
+/* qp-thumb 修正（2026-12-24）：卡片彈窗縮圖盒原比 1.031（23.5%×53.5% of 1150/490），
+   與烤圖 480×500（比 0.96）不合又疊全域 scale(1.03)，上下各裁約 5%。
+   改盒比 0.96（寬 21.9%、左移置中於原凹槽中心 17.05%）、img 取消放大 → 不裁切。
+   只動 .qp-thumb，其他縮圖規則不連動。 */
+.qp-thumb{left:6.1%;width:21.9%}
+.qp-thumb>img:first-child{transform:none}
 </style>
 <style id="fx-lite-style">
 /* iOS/觸控裝置：抽卡拖曳時的光暈模糊半徑上限（原本最高約 170px，iOS WebKit 每幀重算會把畫面程序打死） */
