@@ -14662,7 +14662,7 @@ function renderGacha(){
       '<p class="scene-note">一般池照表：銀卡 3★ 35%・金卡 4★ 40%・白金卡 5★ 25%（本遊戲暫定平衡，非原版官方機率；原版早期無保底機制）。'+
       '眾神 6★ 進化限定、不可直接召喚；和平主義者照原版不進魔法石池，只由限時副本掉落。抽到重複卡直接加入背包，可作同技能練技餵食。通關可獲得魔法石。</p>'+
       '</div></section>'+
-      +infoPanel
+      infoPanel
       +cp9SummonHTML();
   const fr=$("#feat-row");
   feat.forEach(m=>{
@@ -15062,6 +15062,30 @@ const CP9_IDS=["c350","c351","c352","c353","c354"];
 function cp9Active(){return gachaDayOf(P)===47;} /* 營運第 47 天 24 小時限定（pools.json magic-cp9-limited），結束即關閉 */
 function rollCP9Card(){return grantPulledCard(CP9_IDS[Math.floor(Math.random()*CP9_IDS.length)]);}
 /* 新召喚儀式：場景浮現 → 震動 → 文字發光（友情池為燈火亮起） → 依星級光芒 → 交棒結果翻卡 */
+/* 封印機階段（照神魔原版影片）：全畫面封印機，卡背從中央槽一張一張實實在在抽出、
+   往上疊成一疊（新卡蓋住前一張、每張露出下緣），不做懸浮發光升空；點任意處跳過 */
+function sealMachinePhase(ov,backs,seq){
+  return new Promise(resolve=>{
+    let done=false;
+    const fin=()=>{if(done)return;done=true;clearTimeout(tm);
+      ov.removeEventListener("pointerdown",fin);resolve(seq===pullSeq);};
+    ov.innerHTML='<div class="seal-machine-stage"><img class="sm-bg" src="assets/gacha-machine.webp" alt="封印機" draggable="false">'+
+      '<div class="sm-stack">'+backs.map(src=>'<img class="sm-card" src="'+src+'" alt="" draggable="false">').join("")+'</div>'+
+      '<div class="sm-hint">點 任 意 處 跳 過</div></div>';
+    const cards=[...ov.querySelectorAll(".sm-card")];
+    cards.forEach((c,i)=>{
+      c.style.zIndex=String(i+1);
+      c.animate([
+        {transform:"translateY(96px) scale(.94)",opacity:0},
+        {transform:"translateY("+(44-i*2)+"px) scale(.97)",opacity:1,offset:.45},
+        {transform:"translateY("+(-i*16)+"px) scale(1)",opacity:1}
+      ],{duration:560,delay:200+i*250,easing:"cubic-bezier(.22,.9,.3,1)",fill:"both"});
+    });
+    try{tone(392,.5,"sine",.04,587);}catch(e){}
+    const tm=setTimeout(fin,200+backs.length*250+680);
+    ov.addEventListener("pointerdown",fin);
+  });
+}
 function summonRitualPhase(ov,best,seq,kind){
   return new Promise(resolve=>{
     let done=false;
@@ -15072,10 +15096,10 @@ function summonRitualPhase(ov,best,seq,kind){
     ov.innerHTML='<div class="ritual-stage'+(stone?"":" friend")+'">'+
       '<img class="ritual-bg" src="assets/gacha-temple.webp" alt="" draggable="false">'+
       '<div class="ritual-shade"></div>'+
-      '<img class="ritual-cardback" src="'+backSrc(Math.min(5,Math.max(2,best)))+'" alt="" draggable="false">'+
+      '<img class="ritual-cardback" src="'+(kind==="friend"?"assets/card-back-friend.webp":backSrc(Math.min(5,Math.max(2,best))))+'" alt="" draggable="false">'+
       '<div class="ritual-title">'+(kind==="cp9"?"CP9 限定召喚":stone?"歷史正文石碑・魔法石召喚":ic("people")+" 海賊船招募・友情召喚")+'</div>'+
       '<div class="ritual-light" id="ritual-light"></div>'+
-      (best>=5?'<div class="ritual-rare">超稀有！</div>':"")+
+      (best>=5?'<div class="ritual-rare">超稀有！</div>':best===4?'<div class="ritual-rare rare4">稀有！</div>':"")+
       '<div class="ritual-frame top"></div><div class="ritual-frame bot"></div>'+
       '<button class="btn ghost pull-skip ritual-skip" aria-label="跳過">▶▶</button></div>';
     const stage=ov.querySelector(".ritual-stage");
@@ -15155,7 +15179,9 @@ async function doCP9PullInner(n){
   const ov=$("#pull-overlay");ov.hidden=false;
   ov.style.setProperty("--rc",fx.c);ov.style.setProperty("--rc-glow",fx.glow);
   sfx.charge();
-  const preloaded=preloadImgs(["assets/gacha-temple.webp","assets/gacha-goldborder.webp"].concat(ALL_BACKS,results.map(r=>r.card.img)),1400);
+  const preloaded=preloadImgs(["assets/gacha-temple.webp","assets/gacha-goldborder.webp","assets/gacha-machine.webp"].concat(ALL_BACKS,results.map(r=>r.card.img)),1400);
+  const mOk9=await sealMachinePhase(ov,results.map(()=>backSrc(5)),seq);
+  if(!mOk9||seq!==pullSeq)return;
   const ok=await summonRitualPhase(ov,best,seq,"cp9");
   await Promise.race([preloaded,sleep(300)]);
   if(!ok||seq!==pullSeq)return;if(window.__crumb)__crumb("reveal-ok");
@@ -15284,17 +15310,40 @@ async function doCP9PullInner(n){
 /* 抽卡確認窗：按單抽/十連先確認消耗，確定才進行召喚演出 */
 function confirmPull(kind,n){
   const friend=kind==="friend",cp9=kind==="cp9",ten=n===10;
-  showOverlay('<div class="sheet confirm-pull"><h2 style="font-family:\'Noto Serif TC\',serif;color:var(--gold2);margin:0">'+
-   (friend?ic("people")+' 友情封印・'+(ten?"十連":"單抽"):cp9?ic("crown")+' CP9 限定召喚・'+(ten?"十連":"單抽"):stoneIc()+' 魔法石封印・'+(ten?"十連召喚":"單抽"))+'</h2>'+
-   '<p class="cp-cost">'+(friend?ic("heart")+' '+(FP_COST*n)+' 點友情點數':stoneIc()+' '+(5*n)+' 粒魔法石')+'</p>'+
+  if(friend){
+    const pts=friendPtsOf(P);
+    const opt=cnt=>{const cost=FP_COST*cnt,left=pts-cost;
+      return '<button class="fc-opt" data-fn="'+cnt+'" '+(left<0?"disabled":"")+'>'+
+      '<span class="fc-opt-t">'+cnt+' 次友情封印</span>'+
+      '<span class="fc-opt-s">消耗 '+fmt(cost)+' 點'+(left>=0?'・剩餘 '+fmt(left)+' 點':'・點數不足')+'</span></button>';};
+    showOverlay('<div class="sheet confirm-pull"><img class="cp-frame" src="assets/gacha-infoframe.webp" alt="">'+
+     '<h2 style="font-family:\'Noto Serif TC\',serif;color:var(--gold2);margin:0;text-align:center">'+ic("people")+' 友情封印</h2>'+
+     '<p class="fc-points">現時累積 <b>'+fmt(pts)+'</b> 友情點數</p>'+
+     '<div class="fc-opts">'+opt(1)+opt(10)+'</div>'+
+     '<div class="cp-btns"><button class="btn" id="cp-no">取消</button>'+
+     '<button class="btn" id="cp-yes">確定</button></div></div>');
+    let sel=pts>=FP_COST*n?n:(pts>=FP_COST?1:10);
+    const opts=[...document.querySelectorAll(".fc-opt")];
+    const paint=()=>{opts.forEach(o=>o.classList.toggle("sel",+o.dataset.fn===sel));
+      const yes=$("#cp-yes");if(yes)yes.disabled=pts<FP_COST*sel;};
+    opts.forEach(o=>{o.onclick=()=>{if(o.disabled)return;sel=+o.dataset.fn;sfx.ui();paint();};});
+    paint();
+    $("#cp-no").onclick=()=>{sfx.ui();hideOverlay();};
+    $("#cp-yes").onclick=()=>{hideOverlay();doFriendPull(sel);};
+    return;
+  }
+  showOverlay('<div class="sheet confirm-pull"><img class="cp-frame" src="assets/gacha-infoframe.webp" alt="">'+
+   '<h2 style="font-family:\'Noto Serif TC\',serif;color:var(--gold2);margin:0;text-align:center">'+
+   (cp9?ic("crown")+' CP9 限定召喚':stoneIc()+' 魔法石封印')+'</h2>'+
+   (cp9?'':'<img class="cp-icon" src="'+backSrc(5)+'" alt="封印卡">')+
+   '<p class="cp-cost">'+(cp9?stoneIc()+' '+(5*n)+' 粒魔法石':'以 '+(5*n)+' 粒魔法石抽封印卡'+(ten?'（十連召喚）':''))+'</p>'+
    '<p style="margin:0;color:var(--muted);font-size:13px;line-height:1.7">'+
-   (friend?'持有友情點數 '+fmt(friendPtsOf(P))+' 點，確定後進行招募演出，結果揭曉後加入背包'
-          :cp9?'CP9 限定召喚（營運第 47 天・24 小時限定）：五位 CP9 成員皆 6★、等機率出現。持有魔法石 '+stoneBal()+'（測試區無限）'
-          :'持有魔法石 '+stoneBal()+'（測試區無限）'+(ten?"，十張全銀卡以上":"")+'，確定後進行石碑召喚演出，結果揭曉後加入背包')+'</p>'+
-   '<div class="cp-btns"><button class="btn ghost" id="cp-no">取消</button>'+
-   '<button class="btn" id="cp-yes">確定召喚</button></div></div>');
+   (cp9?'CP9 限定召喚（營運第 47 天・24 小時限定）：五位 CP9 成員皆 6★、等機率出現。持有魔法石 '+stoneBal()+'（測試區無限）'
+       :'持有魔法石 '+stoneBal()+'（測試區無限），確定後進行封印機召喚演出，結果揭曉後加入背包')+'</p>'+
+   '<div class="cp-btns"><button class="btn" id="cp-no">取消</button>'+
+   '<button class="btn" id="cp-yes">確定</button></div></div>');
   $("#cp-no").onclick=()=>{sfx.ui();hideOverlay();};
-  $("#cp-yes").onclick=()=>{hideOverlay();if(friend)doFriendPull(n);else if(cp9)doCP9Pull(n);else doPull(n);};
+  $("#cp-yes").onclick=()=>{hideOverlay();if(cp9)doCP9Pull(n);else doPull(n);};
 }
 /* 扇形攤開：十張卡背自封印門前扇形展開，底部白光爆發，白金/金卡先劇透稀有度 */
 function fanPhase(ov,starsArr,seq,title){
@@ -15779,9 +15828,11 @@ async function doPullInner(n){
   ov.style.setProperty("--rc",fx.c);ov.style.setProperty("--rc-glow",fx.glow);
   sfx.charge();
   /* 先上封印舞台再平行預載：覆蓋層不留空幀，封印卡全程在場 */
-  const preloaded=preloadImgs(["assets/gacha-temple.webp","assets/gacha-goldborder.webp","assets/f54c3669c215ce79257b39033b08be11.webp","assets/49fe18382a54810115211ed2226d4ee3.webp"].concat(ALL_BACKS,results.map(r=>r.card.img)),1400);
+  const preloaded=preloadImgs(["assets/gacha-temple.webp","assets/gacha-goldborder.webp","assets/gacha-machine.webp","assets/f54c3669c215ce79257b39033b08be11.webp","assets/49fe18382a54810115211ed2226d4ee3.webp"].concat(ALL_BACKS,results.map(r=>r.card.img)),1400);
   /* 新召喚儀式：石碑震動 -> 文字發光 -> 依星級光芒 -> 翻卡揭曉（單抽十連都走） */
   recordPull("stone",results);saveAutoSave(true);
+  const mOk=await sealMachinePhase(ov,results.map(r=>backSrc(r.card.stars)),seq);
+  if(!mOk||seq!==pullSeq)return;
   if(single){
     const ok=await summonRitualPhase(ov,best,seq,"stone");
     await Promise.race([preloaded,sleep(300)]);
@@ -15983,7 +16034,7 @@ async function doFriendPullInner(n,forceKind){
   const ov=$("#pull-overlay");ov.hidden=false;
   ov.style.setProperty("--rc",fx.c);ov.style.setProperty("--rc-glow",fx.glow);
   sfx.charge();
-  const preloaded=preloadImgs(["assets/gacha-temple.webp","assets/gacha-goldborder.webp","assets/f54c3669c215ce79257b39033b08be11.webp","assets/49fe18382a54810115211ed2226d4ee3.webp"].concat(ALL_BACKS,
+  const preloaded=preloadImgs(["assets/gacha-temple.webp","assets/gacha-goldborder.webp","assets/gacha-machine.webp","assets/card-back-friend.webp","assets/f54c3669c215ce79257b39033b08be11.webp","assets/49fe18382a54810115211ed2226d4ee3.webp"].concat(ALL_BACKS,
     results.filter(r=>r.kind==="card").map(r=>r.card.img)),1200);
   if(single){
     const ok=await summonRitualPhase(ov,best,seq,"friend");
@@ -15991,17 +16042,19 @@ async function doFriendPullInner(n,forceKind){
     if(!ok||seq!==pullSeq)return;if(window.__crumb)__crumb("reveal-ok");
   }else{
     ov.removeAttribute("data-best");ov.style.animation="none";
-    const ceOk=await summonRitualPhase(ov,best,seq,"friend");
+    /* 友情十連照原版：同一台封印機逐張抽出往上疊，不進神殿台座、沒有稀有度字 */
+    const ceOk=await sealMachinePhase(ov,results.map(r=>backSrc(r.stars||2)),seq);
     await Promise.race([preloaded,sleep(200)]);
     if(!ceOk||seq!==pullSeq)return;
   }
   const r0=results[0];
   ov.innerHTML='<div class="pull-stage">'+
-    '<h2 class="pull-title">'+ic("people")+' 友情召喚'+(single?"結果":"・十連")+'</h2>'+
+    (single?'<h2 class="pull-title">'+ic("people")+' 友情召喚結果</h2>'
+       :'<h2 class="pull-title friend-result">友情封印結果</h2><p class="fp-remain">尚餘 '+fmt(friendPtsOf(P))+' 友情點數</p>')+
     (single
       ?'<div class="single-flip" id="single-flip" data-stars="'+(r0.stars||2)+'">'+
         (r0.isNew?'<span class="newbadge">NEW</span>':"")+
-        '<div class="flip-inner" style="transition:none"><div class="face back"><img src="'+backSrc(r0.stars||2)+'" alt="卡背" draggable="false"></div>'+
+        '<div class="flip-inner" style="transition:none"><div class="face back"><img src="assets/card-back-friend.webp" alt="卡背" draggable="false"></div>'+
         '<div class="face front">'+fpTileHTML(r0)+'</div></div><span class="flip-flash"></span></div>'+
         '<p class="pull-sub" style="color:#9df2ba">'+(r0.kind==="card"?r0.note:"已放入背包")+'</p>'
       :'<p class="pull-sub" id="pull-progress" aria-hidden="true"></p>'+
@@ -27766,7 +27819,7 @@ body:has(#tab-decomp:not([hidden])) #playerbar{margin:0}
 <style id="gacha-scene-style">
 /* 召喚頁（照神魔原版錄影版式）：棕金標題牌＋雙封印牌面＋活動橫幅；機關鈕與牌面皆生圖素材，CSS 只排版定位 */
 #tab-gacha .page-head{display:none}
-.seal-titlebar{height:58px;background:url("assets/gacha-title-plaque.webp") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;padding-left:10%;margin:0 0 12px}
+.seal-titlebar{position:relative;height:58px;background:url("assets/gacha-title-plaque.webp") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;padding-left:10%;margin:0 0 12px}
 .seal-titlebar .st-text{font-family:"Noto Serif TC",serif;font-size:21px;font-weight:900;letter-spacing:.35em;text-indent:.35em;color:#ffe9b8;text-shadow:0 2px 6px rgba(60,30,0,.65)}
 .seal-block{margin:0 0 14px}
 .seal-row{position:relative;height:68px;border-radius:13px;display:flex;align-items:center;cursor:pointer;background-repeat:no-repeat;background-position:center;background-size:100% 100%}
@@ -27833,6 +27886,39 @@ body:has(#tab-decomp:not([hidden])) #playerbar{margin:0}
 .ritual-frame{position:absolute;left:0;right:0;height:40px;background:url("assets/gacha-goldborder.webp") center/100% 100% no-repeat;z-index:4;pointer-events:none}
 .ritual-frame.top{top:0}
 .ritual-frame.bot{bottom:0;transform:scaleY(-1)}
+.seal-row{height:74px}
+.sr-main{padding-left:22%}
+.seal-back{position:absolute;left:-4px;top:50%;transform:translateY(-50%);width:47px;height:47px;background:none;border:none;padding:0;cursor:pointer;z-index:3}
+.seal-back img{width:100%;height:100%;display:block}
+.seal-info{position:relative;margin:4px 0 14px;padding:22px 26px 20px;background:#04060a;border-radius:8px}
+.seal-info .si-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.si-line{position:relative;font-size:14.5px;line-height:1.7}
+.si-line.white{color:#f2ede2}
+.si-line.yellow{color:#ffd94d}
+.si-line.cyan{color:#7fd8ec}
+.si-gap{height:10px}
+.confirm-pull{position:relative;background:#05070c}
+.confirm-pull .cp-frame{position:absolute;inset:-12px;width:calc(100% + 24px);height:calc(100% + 24px);pointer-events:none;z-index:0}
+.confirm-pull>*:not(.cp-frame){position:relative;z-index:1}
+.confirm-pull .cp-btns .btn{background:linear-gradient(180deg,#63c6ec,#1f7ab5);border:1px solid #a5dcf5;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.confirm-pull .cp-btns #cp-no{background:linear-gradient(180deg,#417d9e,#173f5c)}
+.confirm-pull .cp-icon{width:66px;height:96px;object-fit:cover;border-radius:6px;display:block;margin:6px auto 2px}
+.fc-points{margin:2px 0 4px;color:#cfe0f2;font-size:14.5px;text-align:center}
+.fc-points b{color:#ffd94d;font-size:17px}
+.fc-opts{display:grid;gap:10px;margin:12px 0 4px}
+.fc-opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;background:#0b1220;border:1.5px solid #3a4a63;border-radius:10px;color:#e8eef7;cursor:pointer;text-align:left;width:100%}
+.fc-opt.sel{border-color:#ffbe58;box-shadow:0 0 0 1.5px #ffbe58,0 0 14px rgba(255,190,88,.25)}
+.fc-opt:disabled{opacity:.45;cursor:default}
+.fc-opt-t{font-size:16.5px;font-weight:700}
+.fc-opt-s{font-size:12.5px;color:#9fb6cc}
+.seal-machine-stage{position:absolute;inset:0;background:#000;overflow:hidden}
+.sm-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sm-stack{position:absolute;left:50%;top:59%;width:0;height:0;z-index:2}
+.sm-card{position:absolute;left:0;top:0;width:76px;height:111px;margin-left:-38px;margin-top:-111px;border-radius:7px;box-shadow:0 4px 10px rgba(0,0,0,.55);opacity:0}
+.sm-hint{position:absolute;left:0;right:0;bottom:24px;text-align:center;color:rgba(240,230,205,.66);font-size:12.5px;letter-spacing:.2em;z-index:3;text-shadow:0 1px 3px #000}
+.ritual-rare.rare4{background:linear-gradient(92deg,#ff5f6d,#ffc371,#8be04e,#4dd8ff,#b18cff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.7))}
+.pull-title.friend-result{background:url("assets/gacha-title-plaque.webp") center/contain no-repeat;min-height:56px;display:flex;align-items:center;justify-content:center;font-size:21px;padding:6px 34px;color:#ffe9a8;text-shadow:0 2px 4px rgba(0,0,0,.85),0 0 12px rgba(255,190,88,.35)}
+.fp-remain{display:block;width:fit-content;margin:0 auto 10px;background:#05070c;border:1.5px solid #8a6d2f;border-radius:8px;color:#ffe9a8;padding:6px 18px;font-size:14px}
 </style>
 <style id="fx-lite-style">
 /* iOS/觸控裝置：抽卡拖曳時的光暈模糊半徑上限（原本最高約 170px，iOS WebKit 每幀重算會把畫面程序打死） */
