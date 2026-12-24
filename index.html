@@ -15428,7 +15428,7 @@ function sealMachinePhase(ov,backs,seq){
       ov.removeEventListener("pointerdown",fin);resolve(seq===pullSeq);};
     ov.innerHTML='<div class="seal-machine-stage"><img class="sm-bg" src="assets/gacha-machine.webp" alt="封印機" draggable="false">'+
       '<div class="sm-stack">'+backs.map(src=>'<img class="sm-card" src="'+src+'" alt="" draggable="false">').join("")+'</div>'+
-      '<div class="sm-hint">點 任 意 處 跳 過</div></div>';
+      '<div class="sm-flash" aria-hidden="true"></div></div>';
     const cards=[...ov.querySelectorAll(".sm-card")];
     cards.forEach((c,i)=>{
       c.style.zIndex=String(i+1);
@@ -15439,7 +15439,26 @@ function sealMachinePhase(ov,backs,seq){
       ],{duration:560,delay:200+i*250,easing:"cubic-bezier(.22,.9,.3,1)",fill:"both"});
     });
     try{tone(392,.5,"sine",.04,587);}catch(e){}
-    const tm=setTimeout(fin,200+backs.length*250+680);
+    /* 原版高潮：最後一張卡背升起放大＋白金強光（對照參考 t15），再進下一階段 */
+    const growAt=200+backs.length*250+120;
+    setTimeout(()=>{
+      if(done||seq!==pullSeq)return;
+      const top=cards[cards.length-1];if(!top)return;
+      const i=cards.length-1;
+      top.style.transform="translateY("+(-i*16)+"px) scale(1)";
+      top.getAnimations().forEach(a=>{try{a.cancel();}catch(e){}});
+      top.style.opacity="1"; /* .sm-card CSS 本身 opacity:0，靠 WAAPI fill 顯示；取消動畫後必須補回不透明 */
+      top.style.zIndex="99";
+      void top.offsetWidth;
+      top.style.transition="transform .6s cubic-bezier(.22,.9,.3,1),filter .6s";
+      top.style.transform="translateY(-168px) scale(3.1)";
+      top.style.filter="brightness(1.6) drop-shadow(0 0 22px rgba(255,240,200,.95))";
+      const fl=ov.querySelector(".sm-flash");
+      if(fl){fl.style.transition="opacity .45s";fl.style.opacity=".85";
+        setTimeout(()=>{fl.style.opacity="0";},480);}
+      try{tone(784,.45,"sine",.045,1175);}catch(e){}
+    },growAt);
+    const tm=setTimeout(fin,200+backs.length*250+680+620);
     ov.addEventListener("pointerdown",fin);
   });
 }
@@ -28331,6 +28350,7 @@ body:has(#tab-decomp:not([hidden])) #playerbar{margin:0}
 .sm-stack{position:absolute;left:50%;top:59%;width:0;height:0;z-index:2}
 .sm-card{position:absolute;left:0;top:0;width:76px;height:111px;margin-left:-38px;margin-top:-111px;border-radius:7px;box-shadow:0 4px 10px rgba(0,0,0,.55);opacity:0}
 .sm-hint{position:absolute;left:0;right:0;bottom:24px;text-align:center;color:rgba(240,230,205,.66);font-size:12.5px;letter-spacing:.2em;z-index:3;text-shadow:0 1px 3px #000}
+.sm-flash{position:absolute;inset:0;z-index:50;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 42%,rgba(255,246,214,.95) 0%,rgba(255,226,150,.45) 34%,transparent 68%)}
 .ritual-rare.rare4{background:linear-gradient(92deg,#ff5f6d,#ffc371,#8be04e,#4dd8ff,#b18cff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.7))}
 .pull-title.friend-result{background:url("assets/gacha-title-plaque.webp") center/contain no-repeat;min-height:56px;display:flex;align-items:center;justify-content:center;font-size:21px;padding:6px 34px;color:#ffe9a8;text-shadow:0 2px 4px rgba(0,0,0,.85),0 0 12px rgba(255,190,88,.35)}
 .fp-remain{display:block;width:fit-content;margin:0 auto 10px;background:#05070c;border:1.5px solid #8a6d2f;border-radius:8px;color:#ffe9a8;padding:6px 18px;font-size:14px}
