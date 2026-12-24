@@ -1,8 +1,8 @@
 {
- "version": 6,
- "generatedAt": "2026-12-24T22:41:22+08:00",
- "totalSize": 154702378,
- "fileCount": 1907,
+ "version": 7,
+ "generatedAt": "2026-12-24T23:01:39+08:00",
+ "totalSize": 154985374,
+ "fileCount": 1913,
  "files": [
   {
    "path": ".nojekyll",
@@ -11,8 +11,8 @@
   },
   {
    "path": "index.html",
-   "size": 2970494,
-   "sha256": "a73d82756868a22df1412617d56fa9d348abe20c3fc454fb8bdb27268870185e"
+   "size": 2981942,
+   "sha256": "986240d4a35789a75470095bee21a7c853e3a6d27c9666276b231a45108359ef"
   },
   {
    "path": "assets/00181008ccb2b4484a8022a8b31582c8.webp",
@@ -7758,6 +7758,36 @@
    "path": "assets/gacha-title-plaque.webp",
    "size": 108420,
    "sha256": "0985a9a3d0470bf7754254bd5410c04b5b6cb6de5e76cc2f7865eaaa9f5d9fee"
+  },
+  {
+   "path": "assets/reward-row.webp",
+   "size": 36346,
+   "sha256": "dd6c60f917276732af534da245f9080c328b6f91a7ad7bc8735900090e05f9f9"
+  },
+  {
+   "path": "assets/shop-row-bag.webp",
+   "size": 53636,
+   "sha256": "3b67cf6093245ed7c3758c40b285443aca6aa77fbe98ce45f382c16f4112a60b"
+  },
+  {
+   "path": "assets/shop-row-friend.webp",
+   "size": 51336,
+   "sha256": "90292f4a6eb20ddde66f1f47477d573f97e2d3b0137815270bed735ea255011a"
+  },
+  {
+   "path": "assets/shop-row-seal.webp",
+   "size": 49446,
+   "sha256": "54c4405fa1a79b6df9598fde274c08b87e2837f7b21336f971cad77928f59587"
+  },
+  {
+   "path": "assets/shop-row-stamina.webp",
+   "size": 46962,
+   "sha256": "a0ad143bc6384008139f7f13acd2e391188f333e4cbb42979b79ca53f6d1129d"
+  },
+  {
+   "path": "assets/shop-row-stone.webp",
+   "size": 33822,
+   "sha256": "7e8a4bfc0ad110e7f42685b07fc6c61052a0063f730e009c021fed95f679302c"
   },
   {
    "path": "assets/thumb/0034f8027192d379ddf999daa34972fd.webp",
