@@ -10621,9 +10621,9 @@ function showBattleFriendPicker(stageIdx){
    元素精靈蛋（目前只有水晶龍蛋一條）、2★游俠（游俠只有 3★）。 */
 /*FP-LOGIC-START*/
 const FP_COST=200,FP_CAP=99999,FP_HELPER_CLEAR=50; /* 友情召喚照原版：單抽 200 點、十連 2000 點；帶戰友通關給出戰玩家 50 點（2026-12-24 使用者定版，與伺服器 FRIEND_FP_PER_CLEAR 同步） */
-/* 背包容量（2026-12-24 暫定，待使用者確認）：初始 100 格、擴充 +5 格/1 魔法石、上限 1000 格；
+/* 背包容量：初始 30 格（2026-12-24 使用者更正定版，取代暫定 100）、擴充 +5 格/1 魔法石、上限 1000 格（暫定）；
    與伺服器 core.js 的 BAG_CAP_* 同步。格數規則沿用 cardCells（素材卡整疊 1 格、角色卡每張 1 格） */
-const BAG_CAP_INIT=100,BAG_CAP_STEP=5,BAG_CAP_MAX=1000,BAG_EXPAND_COST=1;
+const BAG_CAP_INIT=30,BAG_CAP_STEP=5,BAG_CAP_MAX=1000,BAG_EXPAND_COST=1;
 /* 體力回復價格：1 魔法石回滿（現行價）；魔法石商店方案（暫定裝飾價，不真扣錢、點了照常入帳） */
 const STAMINA_REFILL_COST=1;
 const STONE_PACKS=[{n:1,price:30},{n:6,price:150},{n:12,price:290},{n:30,price:720},{n:60,price:1450}];
@@ -11750,7 +11750,7 @@ function freshPlayer(){
     repId:"c5",profileNote:"",
     owned,team:firstTeam,teams:[firstTeam],teamIdx:0,
     cleared:[],totalPulls:0,lastLogin:todayStr(),lastDailyClear:"",
-    poolIdx:0,poolNoticeSeen:1,friendPts:0,bagCap:BAG_CAP_INIT,claims:[],
+    poolIdx:0,poolNoticeSeen:1,friendPts:0,bagCap:BAG_CAP_INIT,bagCapV:2,claims:[],
     daily:freshDailyState(todayStr()),tutorialDone:[false,false,false],
     dexSeen:[],tower:freshTowerState(),storySeen:[],bossSeen:[],stageOrderV:3,bestComboEver:0,
     news:{cleared:{},emgFirst:{},loopMiles:{},loopBest:0,loopDate:"",opsStarted:false,opsStartDate:""}};
@@ -18935,6 +18935,10 @@ function sanitizeSave(data){
   pullLogAbsorb(data.pullLog); /* 舊存檔召喚紀錄搬到獨立 localStorage 欄位 */
   out.friendPts=num(data.friendPts,0,0,FP_CAP);
   out.bagCap=num(data.bagCap,BAG_CAP_INIT,BAG_CAP_INIT,BAG_CAP_MAX);
+  /* 舊預設遷移（一次性）：舊版初始 100 期間建立、從未擴充的存檔 bagCap 恰為 100 且無 bagCapV 標記
+     → 改回新初始 30；擴充過（>100）照原數字保留，已遷移（bagCapV=2）後合法擴充到的 100 不誤改 */
+  if(data.bagCapV!==2&&out.bagCap===100)out.bagCap=BAG_CAP_INIT;
+  out.bagCapV=2;
   out.claims=[];
   if(Array.isArray(data.claims))data.claims.slice(-100).forEach(c=>{
     if(!plain(c))return;
