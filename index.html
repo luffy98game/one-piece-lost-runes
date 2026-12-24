@@ -28525,6 +28525,9 @@ body:has(#tab-shop:not([hidden])){overflow:hidden}
 html.fx-lite .card-holder{filter:drop-shadow(0 10px 18px rgba(0,0,0,.7)) drop-shadow(0 0 16px var(--rc-glow,rgba(200,212,230,.35))) brightness(calc(1 + var(--pull-p,0)*.14))!important}
 html.fx-lite .sealed2{box-shadow:0 0 0 2px rgba(255,227,161,.95),0 0 20px var(--rc,#ffd23e),0 0 28px var(--rc-glow,rgba(255,210,62,.45)),0 18px 30px rgba(0,0,0,.72)!important}
 html.fx-lite .seal-gears .gear{filter:drop-shadow(0 6px 10px rgba(40,24,4,.55)) brightness(calc(1 + var(--pull-p,0)*.18))!important}
+/* 2026-12-25 稽核補上：封印機高潮光環（原 34px）與神殿台座卡背發光（原 42px）在 fx-lite 下降級 */
+html.fx-lite .sm2-halo{box-shadow:0 0 18px rgba(255,226,150,.5),inset 0 0 18px rgba(255,226,150,.3)!important}
+html.fx-lite .ritual-stage.lit .ritual-cardback{filter:brightness(2.1) drop-shadow(0 0 12px rgba(255,246,214,.95)) drop-shadow(0 0 20px rgba(255,226,150,.6))!important}
 </style>
 <script id="ios-guard">
 (function(){
