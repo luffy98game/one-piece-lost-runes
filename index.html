@@ -28403,6 +28403,16 @@ body:has(#tab-shop:not([hidden])){overflow:hidden}
 /* 抽卡結果頁：揭曉中按鈕是 disabled，點它時讓點擊穿透到 overlay 的 skipAll 快轉，
    避免點在 disabled 按鈕上被吞掉、看起來像沒反應（解鎖後按鈕恢復可點） */
 #pull-overlay button:disabled{pointer-events:none}
+/* 2026-12-25 頭像構圖統一：烤好的縮圖是 480×500（寬高比 0.96），以下幾處盒子比例
+   不合（正方形/0.70）又用 cover 硬塞，等於顯示端二次裁切，跟使用者在頭像區
+   調好的構圖不符。改回 0.96＋object-position 置中，構圖以烤圖為準。
+   （playerbar 的 .pb-ava 是正方形小頭像、屬最上方玩家區，依規則不動版面，只記錄。） */
+#battle-team .member{aspect-ratio:.96}
+#map-team .member{aspect-ratio:.96}
+#map-team .member img{object-position:50% 50%}
+.tm-leader-pic{height:auto;aspect-ratio:.96}
+.tm-leader-pic img{object-position:50% 50%}
+.pf-ava .pf-portrait{top:2.1%;height:95.8%}
 @media (max-width:380px){
   #tab-gacha,#tab-shop{height:calc(100dvh - 156px - env(safe-area-inset-top,0px) - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 }
