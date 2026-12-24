@@ -19292,7 +19292,7 @@ function saveAutoSave(force){
      2) 測試用：localStorage 設 op-cloud-on="1"、op-cloud-base="後端網址"。
    登入：雲端模式開啟且未登入時，開機自動跳出帳號/密碼詢問；
    第一次登入若雲端無存檔，會把這台裝置的本機存檔上傳合併一次，進度不消失。 */
-const CLOUD_CFG={on:false,base:""};
+const CLOUD_CFG={on:true,base:"https://lost-runes-server.luffy98.workers.dev"};
 function cloudOn(){try{if(localStorage.getItem("op-cloud-on")==="1")return !!(localStorage.getItem("op-cloud-base")||CLOUD_CFG.base);}catch(e){}return !!(CLOUD_CFG.on&&CLOUD_CFG.base);}
 function cloudBase(){try{return localStorage.getItem("op-cloud-base")||CLOUD_CFG.base;}catch(e){return CLOUD_CFG.base;}}
 let cloudToken=null,cloudRev=0;
