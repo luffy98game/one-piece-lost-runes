@@ -16137,10 +16137,15 @@ async function doPullInner(n){
   const seq=++pullSeq;
   document.body.classList.add("pull-open");
   /* 無限魔法石：不扣款（原價 cost 僅供顯示） */
-  ensureDaily().pulls+=n;
-  const results=[];
-  for(let i=0;i<n;i++)results.push(rollCard(n===10&&i===9&&results.every(r=>r.card.stars<3)?3:0));
-  saveAutoSave(true); /* 入帳先存檔，演出中途重開不遺失首抽 */
+  let results;
+  if(cloudOn()&&cloudToken){
+    results=await cloudPullStone(n); /* 伺服器擲骰並直接入帳雲端存檔，本機不自行決定結果 */
+  }else{
+    ensureDaily().pulls+=n;
+    results=[];
+    for(let i=0;i<n;i++)results.push(rollCard(n===10&&i===9&&results.every(r=>r.card.stars<3)?3:0));
+    saveAutoSave(true); /* 入帳先存檔，演出中途重開不遺失首抽 */
+  }
   renderRes();
   const best=Math.max(...results.map(r=>r.card.stars));
   const fx=RARITY_FX[Math.min(5,best)],single=n===1,r0=results[0]; /* 5★以上同白金 */
@@ -16342,13 +16347,13 @@ async function doFriendPull(n,forceKind){
 }
 async function doFriendPullInner(n,forceKind){
   if(pulling)return;
-  const res=doFriendPullPure(P,n,null,forceKind);
+  const res=(cloudOn()&&cloudToken)?await cloudPullFriend(n,forceKind):doFriendPullPure(P,n,null,forceKind);
   if(!res.ok){toast("友情點數不足：需要 "+res.cost+" 點，現有 "+res.before+" 點");beep(180,.15,"square",.08);return;}
   pulling=true;
   if(window.__crumb)__crumb("pull-start");
   const seq=++pullSeq,single=n===1,results=res.results;
   document.body.classList.add("pull-open");
-  ensureDaily().pulls+=n;
+  if(!(cloudOn()&&cloudToken))ensureDaily().pulls+=n;
   saveAutoSave(true); /* 扣點與入帳先存檔，演出中途重開不遺失首抽 */
   renderRes();
   const best=Math.max(...results.map(r=>r.stars||2));
@@ -19276,6 +19281,7 @@ function saveAutoSave(force){
     localStorage.setItem(AUTOSAVE_KEY,JSON.stringify({v:1,at,p:P}));
     autoSaveJson=json;autoSaveOk=true;
     autoSaveState("已自動存檔 "+autoSaveTime(at)+"（存在這台裝置）");
+    if(cloudOn()&&cloudToken){clearTimeout(window._cloudSyncT);window._cloudSyncT=setTimeout(()=>{if(!S)cloudSyncUp().catch(()=>{});},1500);}
     return true;
   }catch(e){
     if(autoSaveOk){autoSaveOk=false;
@@ -19283,6 +19289,135 @@ function saveAutoSave(force){
     return false;
   }
 }
+/* ===== 雲端封包（伺服器權威） =====
+   抽卡與關卡獎勵改由伺服器決定：抽卡由伺服器擲骰並直接寫入雲端存檔；
+   關卡由伺服器發一次性簽章封包（敵人/掉落/貝里先骰定），結算回伺服器驗證才入帳。
+   開關：預設關閉（遊戲照舊本機運作）。開啟方式（擇一）：
+     1) 後端部署完成後把 CLOUD_CFG.on 改 true 並填 base；
+     2) 測試用：localStorage 設 op-cloud-on="1"、op-cloud-base="後端網址"。
+   登入：雲端模式開啟且未登入時，開機自動跳出帳號/密碼詢問；
+   第一次登入若雲端無存檔，會把這台裝置的本機存檔上傳合併一次，進度不消失。 */
+const CLOUD_CFG={on:false,base:""};
+function cloudOn(){try{if(localStorage.getItem("op-cloud-on")==="1")return !!(localStorage.getItem("op-cloud-base")||CLOUD_CFG.base);}catch(e){}return !!(CLOUD_CFG.on&&CLOUD_CFG.base);}
+function cloudBase(){try{return localStorage.getItem("op-cloud-base")||CLOUD_CFG.base;}catch(e){return CLOUD_CFG.base;}}
+let cloudToken=null,cloudRev=0;
+try{cloudToken=localStorage.getItem("op-cloud-token")||null;cloudRev=+(localStorage.getItem("op-cloud-rev")||0);}catch(e){}
+function cloudSaveSession(){try{if(cloudToken)localStorage.setItem("op-cloud-token",cloudToken);else localStorage.removeItem("op-cloud-token");localStorage.setItem("op-cloud-rev",String(cloudRev));}catch(e){}}
+function cloudErrText(e){return (e&&e.body&&(e.body.message||e.body.error))||(e&&e.message)||"連線失敗";}
+async function cloudApi(path,body,method){
+  method=method||(body?"POST":"GET");
+  const headers={"Content-Type":"application/json"};
+  if(cloudToken)headers["Authorization"]="Bearer "+cloudToken;
+  const res=await fetch(cloudBase()+path,{method:method,headers:headers,body:body?JSON.stringify(body):undefined});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){const err=new Error(data.message||data.error||("HTTP "+res.status));err.body=data;err.status=res.status;throw err;}
+  return data;
+}
+function cloudAdopt(save,rev){P=save;cloudRev=rev;cloudSaveSession();try{saveAutoSave(true);}catch(e){}}
+async function cloudSyncUp(){
+  if(!cloudToken)return;
+  try{const r=await cloudApi("/save",{rev:cloudRev,save:P},"PUT");cloudRev=r.rev;cloudSaveSession();}
+  catch(e){
+    if(e&&e.body&&e.body.error==="REV_MISMATCH"){const g=await cloudApi("/save",null,"GET");cloudAdopt(g.save,g.rev);}
+    else throw e;
+  }
+}
+async function cloudLoginFlow(){
+  const name=prompt("雲端帳號（存檔跟著帳號走）");if(!name)return;
+  const pw=prompt("密碼（至少 6 個字）");if(!pw)return;
+  try{
+    let r;
+    try{r=await cloudApi("/auth/login",{name:name,password:pw},"POST");}
+    catch(e){
+      if(e&&e.body&&e.body.error==="BAD_LOGIN"&&confirm("登入失敗（帳號不存在或密碼錯誤）。要用這組帳號密碼註冊新帳號嗎？")){
+        r=await cloudApi("/auth/register",{name:name,password:pw},"POST");
+      }else throw e;
+    }
+    cloudToken=r.token;
+    if(r.save){cloudAdopt(r.save,r.rev);toast("已登入雲端帳號，改用雲端存檔");}
+    else{const put=await cloudApi("/save",{save:P,migrate:true},"PUT");cloudRev=put.rev;cloudSaveSession();toast("雲端帳號建立完成，本機進度已上傳");}
+    cloudSaveSession();
+  }catch(e){toast("雲端登入失敗："+cloudErrText(e));}
+}
+async function cloudPullStone(n){
+  await cloudSyncUp();
+  const r=await cloudApi("/gacha/stone",{n:n,rev:cloudRev});
+  const results=r.results.map(x=>({card:CARD_MAP[x.cardId],isNew:x.isNew,note:x.note,tag:x.tag,pityHit:x.pityHit}));
+  cloudAdopt(r.save,r.rev);
+  return results;
+}
+async function cloudPullFriend(n,forceKind){
+  await cloudSyncUp();
+  try{
+    const r=await cloudApi("/gacha/friend",{n:n,rev:cloudRev,forceKind:forceKind||undefined});
+    const results=r.results.map(x=>({kind:x.kind,tier:x.tier,stars:x.stars,card:x.cardId?CARD_MAP[x.cardId]:null,isNew:x.isNew,note:x.note,tag:x.tag}));
+    cloudAdopt(r.save,r.rev);
+    return {ok:true,cost:r.cost,results:results};
+  }catch(e){
+    if(e&&e.body&&e.body.error==="FP_NOT_ENOUGH")return {ok:false,cost:e.body.cost,before:e.body.before};
+    throw e;
+  }
+}
+async function cloudStageStart(body){
+  await cloudSyncUp();
+  const r=await cloudApi("/stage/start",Object.assign({},body,{rev:cloudRev}));
+  cloudRev=r.rev;cloudSaveSession();
+  if(r.save){P.stamina=r.save.stamina;P.staminaAt=r.save.staminaAt;}
+  return r;
+}
+async function cloudStartMainStage(i){
+  try{
+    const r=await cloudStageStart({kind:"main",stageIdx:i,friendUsed:!!battleFriendSel});
+    const def=Object.assign({},STAGES[i],{waves:r.payload.waves,pool:null});
+    startBattle(def,{stageIdx:i,cloudPacket:{packetId:r.packetId,sig:r.sig,payload:r.payload}});
+  }catch(e){toast("雲端封包取得失敗："+cloudErrText(e));}
+}
+async function cloudStartNewsBattle(st,diff,state){
+  try{
+    const r=await cloudStageStart({kind:"news",stageId:st.id,diffKey:diff.key,emgWhich:state.emgWhich||null,friendUsed:!!battleFriendSel});
+    const def=(newsPrepCtx&&newsPrepCtx.stageId===st.id&&newsPrepCtx.diffKey===diff.key)?newsPrepCtx.def:newsBuildDef(st,diff.key);
+    newsPrepCtx=null;
+    def.waves=r.payload.waves;
+    startBattle(def,{news:{stageId:st.id,diff:diff.key,emgWhich:state.emgWhich||null},banOrb:st.banOrb||null,cloudPacket:{packetId:r.packetId,sig:r.sig,payload:r.payload}});
+  }catch(e){toast("雲端封包取得失敗："+cloudErrText(e));}
+}
+async function cloudSettleThenVictory(){
+  const st=S,cp=st&&st._cloud;if(!cp)return;
+  st._cloudBefore={rank:P.rank,exp:P.exp};
+  try{
+    const r=await cloudApi("/stage/settle",{packetId:cp.packetId,sig:cp.sig,outcome:"clear"});
+    const g=r.granted||{};
+    st._cloudGranted=g;
+    st._cloudLoot={berries:g.berries||0,stones:g.stones||0,daily:!!g.daily,exp:g.exp||0,
+      cardDrops:(g.drops||[]).map(d=>d.id),cardGrants:(g.drops||[]).map(d=>({id:d.id,grant:{copies:d.copies||1}})),
+      sealReward:g.sealReward||null,rankUp:g.rankUp||0,rankStones:g.rankStones||0,fpGain:g.fpGain||0,
+      first:!!g.first,bonus:!!(cp.payload&&cp.payload.mult>1)};
+    cloudAdopt(r.save,r.rev);
+  }catch(e){
+    toast("雲端結算失敗（獎勵未入帳，請檢查網路）："+cloudErrText(e));
+    st._cloudGranted={drops:[],stones:0,fpGain:0,first:false,miles:[]};
+    st._cloudLoot={berries:0,stones:0,daily:false,exp:0,cardDrops:[],cardGrants:[],sealReward:null,rankUp:0,rankStones:0,fpGain:0,first:!!(cp.payload&&cp.payload.first),bonus:!!(cp.payload&&cp.payload.mult>1)};
+  }
+  if(S===st)victory();
+}
+async function cloudSettleFailOnly(){
+  const cp=S&&S._cloud;if(!cp)return;
+  try{const r=await cloudApi("/stage/settle",{packetId:cp.packetId,sig:cp.sig,outcome:"fail"});if(r&&r.save)cloudAdopt(r.save,r.rev);}catch(e){}
+}
+async function cloudNewsLoopDefeat(){
+  const ctx=S.news,st=NEWS_STAGE_MAP[ctx.stageId];let info=null;
+  try{
+    const r=await cloudApi("/stage/settle",{packetId:S._cloud.packetId,sig:S._cloud.sig,outcome:"loop",clearedWaves:S.wave});
+    cloudAdopt(r.save,r.rev);info=r.granted;
+  }catch(e){toast("雲端結算失敗："+cloudErrText(e));}
+  presentLose(resultCardOpen("lose",ic("skull")+" 偉大航道中途折返…",
+    '本次推進到第 <b>'+(S.wave+1)+'</b> 層。已得的靈魂石照常結算入帳'+
+    (info&&info.miles&&info.miles.length?'；層數獎賞達成：'+info.miles.join("、")+" 層":'')+'。明天可再挑戰一次。')+
+    statsHtml()+(info?newsLootHTML(info.drops,info.stones,0,0):"")+
+    '<button class="btn" onclick="showNewsPaper()">回世界經濟新聞社</button>'+
+    '<button class="btn ghost" onclick="goMap()">回地圖</button></div></div>',0);
+}
+if(cloudOn()&&!cloudToken)setTimeout(()=>{cloudLoginFlow();},1500);
 function loadAutoSave(){
   try{
     /* 舊鍵存檔先轉備份碼（已有備份自動略過），不論新鍵是否已建立，
@@ -19524,7 +19659,8 @@ function startStage(i){
   if(teamCost()>teamCapacity()){toast("隊伍空間超過上限，先去編隊調整");switchTab("team");return;}
   if(currentStamina()<STAGES[i].stamina){
     toast("體力不足（需要 "+STAGES[i].stamina+"），去商店用魔法石回復");hideOverlay();switchTab("shop");return;}
-  const enter=()=>{spendStamina(STAGES[i].stamina);
+  const enter=()=>{if(cloudOn()&&cloudToken){cloudStartMainStage(i);return;}
+    spendStamina(STAGES[i].stamina);
     startBattle(STAGES[i],{stageIdx:i});};
   /* 從選關地圖出航：先航行到節點，抵達才進劇情/戰鬥；
      戰鬥結算畫面的「下一關/再打一次」先回地圖再航行 */
@@ -19600,6 +19736,7 @@ async function startBattle(def,opts){
   S.battleFriend=(withFriend&&battleFriendSel)?battleFriendSel:null;
   S.tutorial=(opts.tutorial==null?null:opts.tutorial);S.openingTutorial=opts.openingTutorial===true;
   S.news=opts.news||null;S.banOrb=opts.banOrb||null; /* 世界經濟新聞社副本：禁珠屬性 */
+  S._cloud=opts.cloudPacket||null; /* 雲端封包：敵人/掉落/貝里由伺服器先骰定 */
   /* 卡片掉落照神魔逐敵人判定：打倒哪隻、掉哪隻的卡（rollFoeDrop），
      可多張；結算 rollLoot 用本場實際掉落清單，不演假掉落 */
   S._drops=[];S._dropEls=[];
@@ -19611,7 +19748,9 @@ async function startBattle(def,opts){
      掉卡數等卡片飛進左上包包才 +1。 */
   S._lootCards=0;S._lootBerriesShown=0;S._lootBerriesUsed=false;
   S._lootBerriesTotal=null;
-  if(opts.stageIdx!=null&&opts.stageIdx>=0){
+  if(opts.cloudPacket&&opts.cloudPacket.payload.berriesTotal!=null){
+    S._lootBerriesTotal=opts.cloudPacket.payload.berriesTotal; /* 雲端封包先定的貝里總額 */
+  }else if(opts.stageIdx!=null&&opts.stageIdx>=0){
     let b=Math.round(STAGES[opts.stageIdx].berries*(0.9+Math.random()*0.25));
     if(!P.cleared.includes(opts.stageIdx))b*=2;
     b*=stageRewardMult(opts.stageIdx); /* 今日 Bonus 區：貝里 ×2（結算同一筆） */
@@ -19989,6 +20128,18 @@ function showDropCard(cardId,foe){
 function rollFoeDrop(f){
   if(!S||S.stageIdx==null||S.stageIdx<0||!f||f._dropRolled||f.hp>0)return;
   if(f._pendingTransform)return; /* 變身中不掉，變身後倒下再判定 */
+  if(S._cloud&&S._cloud.payload&&S._cloud.payload.kind==="main"){
+    /* 雲端模式：掉不掉、掉哪張在發包時已由伺服器骰定，這裡只照封包演出 */
+    f._dropRolled=true;
+    const cd0=f.def||{};if(cd0.cardId==null)return;
+    const cn0=+cd0.cardId;if(cn0>=285&&cn0<=290)return;
+    const cid0="c"+cn0;if(!CARD_MAP[cid0])return;
+    if((S._cloud.payload.drops||[]).some(x=>x.wave===S.wave&&x.foe===S.foes.indexOf(f))){
+      (S._drops=S._drops||[]).push(cid0);
+      showDropCard(cid0,f);
+    }
+    return;
+  }
   f._dropRolled=true;
   const d=f.def||{};
   if(d.cardId==null)return;
@@ -22426,7 +22577,9 @@ function rollLoot(stageIdx){
    dealt = 進場剩餘血量 − 結算時本體剩餘血量（溢傷與小怪傷害不計）。 */
 function victory(){
   if(!S||S.over)return;
-  const before={rank:P.rank,exp:P.exp}; /* 結算前快照：經驗條演出起點，入帳只發生一次 */
+  if(S._cloud&&!S._cloudLoot){cloudSettleThenVictory();return;} /* 先向伺服器結算驗證，入帳後再進結算畫面 */
+  const before=(S&&S._cloudBefore)||{rank:P.rank,exp:P.exp}; /* 結算前快照：經驗條演出起點，入帳只發生一次 */
+  if(S)S._cloudBefore=null;
   S.over=true;setLowHp(false);hideBossWarn();hideBondBanner();sfx.win();buzz([18,40,18]);bgmStart("home");updateTeamUI();
   setTimeout(()=>{burstAt(innerWidth/2,innerHeight*0.3,"#ffd23e",46,7);
     burstAt(innerWidth*0.24,innerHeight*0.38,"#ff8ad4",26,6);
@@ -22523,7 +22676,8 @@ function victory(){
   if(S.news){newsVictory(before);return;}
   let loot=null;
   if(!S.lootGiven){
-    S.lootGiven=true;loot=rollLoot(S.stageIdx);
+    S.lootGiven=true;loot=S._cloud?S._cloudLoot:rollLoot(S.stageIdx);
+    if(!S._cloud){ /* 本機模式才在客戶端入帳；雲端模式已由伺服器入帳並 adopt 存檔 */
     if(S.battleFriend)loot.fpGain=addFriendPtsPure(P,FP_HELPER_CLEAR);
     P.berries+=loot.berries;
     loot.stones=loot.first?5:1;
@@ -22543,6 +22697,7 @@ function victory(){
         loot.sealReward={seal:S.stageDef.seal,stones:sr.stones,berries:sr.berries};}
     }
     if(!P.cleared.includes(S.stageIdx))P.cleared.push(S.stageIdx);
+    }
     saveAutoSave(true);
   }
   const nextIdx=nextStageIdx(S.stageIdx);
@@ -22590,6 +22745,7 @@ function defeat(){
   if(!S||S.over)return;
   S.over=true;setLowHp(false);hideBossWarn();hideBondBanner();sfx.lose();bgmStart("home");updateTeamUI();
   if(S.news){newsDefeat();return;}
+  if(S._cloud)cloudSettleFailOnly(); /* 雲端封包作廢回報：體力已在伺服器扣除，不發獎勵 */
   if(S.tower){
     const tw=S.tower;
     if(!S.lootGiven){S.lootGiven=true;P.berries+=1000;}
@@ -24674,6 +24830,19 @@ function newsLootHTML(drops,stones,berries,exp,fp){
 function newsVictory(before){
   const ctx=S.news,st=NEWS_STAGE_MAP[ctx.stageId];
   const diff=st.diffs.find(d=>d.key===ctx.diff)||st.diffs[0];
+  if(S._cloud){ /* 雲端模式：掉落/獎勵已由伺服器入帳，這裡只照 granted 呈現 */
+    const g=S._cloudGranted||{drops:[],stones:0,fpGain:0,first:false,miles:[]};
+    const stateC=newsStageState(st);
+    presentWin(resultCardOpen("win",ic("flag")+" "+escHtml(st.name)+" 通關！",
+      (g.first?'首通獎勵已入帳。':'')+(g.miles&&g.miles.length?('層數獎賞達成：'+g.miles.join("、")+" 層。"):'')+
+      (st.dropUnconfigured?'注意：Boss 卡片資料未配置，本場未發放 Boss 卡（見驗收報告）。':''),
+      "assets/c0eb16a12a324c83d6cc757d851f6b6e.webp","50% 30%")+
+      statsHtml()+newsLootHTML(g.drops,g.stones,(S.stageDef.berries||0)*2,(S.stageDef.exp||0)*2,g.fpGain)+
+      (stateC.open?'<button class="btn" onclick="showNewsPrep(\''+st.id+'\',\''+diff.key+'\')">再打一次</button>':"")+
+      '<button class="btn ghost" onclick="showNewsPaper()">回世界經濟新聞社</button>'+
+      '<button class="btn ghost" onclick="goMap()">回地圖</button></div></div>',before);
+    return;
+  }
   let drops=[],stones=0,first=false,loopInfo=null,fpGain=0;
   if(!S.lootGiven){
     S.lootGiven=true;
@@ -24711,6 +24880,7 @@ function newsVictory(before){
 function newsDefeat(){
   const ctx=S.news,st=NEWS_STAGE_MAP[ctx.stageId];
   if(st.cat==="loop"){
+    if(S._cloud){cloudNewsLoopDefeat();return;}
     let info=null;
     if(!S.lootGiven){S.lootGiven=true;info=newsLoopSettle(S.wave);saveAutoSave(true);}
     presentLose(resultCardOpen("lose",ic("skull")+" 偉大航道中途折返…",
@@ -24721,6 +24891,7 @@ function newsDefeat(){
       '<button class="btn ghost" onclick="goMap()">回地圖</button></div></div>',0);
     return;
   }
+  if(S._cloud)cloudSettleFailOnly();
   presentLose(resultCardOpen("lose",ic("skull")+" 挑戰失敗…",
     '「'+escHtml(st.name)+'」未通關，體力不退還。養成隊伍後再來挑戰。')+
     statsHtml()+
@@ -24908,6 +25079,7 @@ function startNewsBattle(stageId,diffKey){
   if(diffKey&&!newsUnlockedDiffs(st).some(d=>d.key===diffKey))return;
   const state=newsStageState(st);
   if(!state.open){toast("目前未開放："+state.why);return;}
+  if(cloudOn()&&cloudToken){cloudStartNewsBattle(st,st.diffs.find(d=>d.key===diffKey)||st.diffs[0],state);return;}
   const diff=st.diffs.find(d=>d.key===diffKey)||st.diffs[0];
   if(teamFilled()<5){toast("隊伍未編滿（"+teamFilled()+"/5），先編滿再出航");hideOverlay();switchTab("team");return;}
   if(teamCost()>teamCapacity()){toast("隊伍空間超過上限，先去編隊調整");switchTab("team");return;}
