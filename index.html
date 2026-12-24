@@ -7567,7 +7567,7 @@ body:has(#tab-bag:not([hidden])) #app{padding-bottom:0}
     <div class="wave" id="battle-wave" aria-label="波次"></div>
     <button class="icon-btn" id="btn-gear" aria-label="設定與暫停（音樂、音效、撤退）"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg></button>
   </div>
-  <div class="enemy-zone" id="enemy-zone"><img id="battle-bg-img" src="assets/591d69fbb34519f9e3751fd7a527c0d1.webp" alt="" loading="lazy" decoding="async"><div id="battle-bg-shade" aria-hidden="true"></div><div id="battle-road" aria-hidden="true"></div><div id="battle-props" aria-hidden="true"></div><div id="battle-flame" aria-hidden="true"></div><div id="battle-drop" aria-hidden="true"><img alt=""></div><div id="foe-row"></div><div id="battle-count" aria-hidden="true"></div><div id="total-dmg" aria-hidden="true"></div><div id="first-batch" aria-hidden="true"></div></div>
+  <div class="enemy-zone" id="enemy-zone"><img id="battle-bg-img" src="assets/591d69fbb34519f9e3751fd7a527c0d1.webp" alt="" loading="lazy" decoding="async"><div id="battle-bg-shade" aria-hidden="true"></div><div id="battle-road" aria-hidden="true"></div><div id="battle-props" aria-hidden="true"></div><div id="battle-flame" aria-hidden="true"></div><div id="battle-drop" aria-hidden="true"><img alt=""></div><div id="foe-row"></div><div id="battle-count" aria-hidden="true"></div><div id="tut-guide" hidden><span id="tut-guide-tag">教學</span><span id="tut-guide-text"></span><span id="tut-guide-arrow" aria-hidden="true">▼</span></div><div id="total-dmg" aria-hidden="true"></div><div id="first-batch" aria-hidden="true"></div></div>
   <div id="boss-warn" hidden role="alert" aria-label="WARNING，Boss 登場"><img class="bw-img" src="assets/4b31ffd003067638a91a40fa40d8eb20.webp" alt="WARNING"></div>
   <div class="combo-zone"><div id="combo"></div><div id="msg"></div><div id="atk-label"></div></div>
   <div class="team-row" id="battle-team"></div>
@@ -19734,6 +19734,7 @@ async function startBattle(def,opts){
   S=newState(opts.stageIdx==null?-1:opts.stageIdx,def,opts.tower);
   S.battleFriend=(withFriend&&battleFriendSel)?battleFriendSel:null;
   S.tutorial=(opts.tutorial==null?null:opts.tutorial);S.openingTutorial=opts.openingTutorial===true;
+  tutGuideInit(opts.openingTutorial===true);
   S.news=opts.news||null;S.banOrb=opts.banOrb||null; /* 世界經濟新聞社副本：禁珠屬性 */
   S._cloud=opts.cloudPacket||null; /* 雲端封包：敵人/掉落/貝里由伺服器先骰定 */
   /* 卡片掉落照神魔逐敵人判定：打倒哪隻、掉哪隻的卡（rollFoeDrop），
@@ -21603,6 +21604,7 @@ function endDrag(ev){
   const tw3=$("#timer-wrap");if(tw3)tw3.classList.remove("active");
   const tn=$("#timer-num");if(tn)tn.classList.remove("show","urgent");
   if(moved)resolveTurn();
+  if(moved)tutGuideEvent("move");
 }
 boardEl.addEventListener("pointerup",endDrag);
 boardEl.addEventListener("pointercancel",endDrag);
@@ -21622,6 +21624,7 @@ async function resolveTurn(){
   while(true){
     const groups=findMatches();
     if(!groups.length)break;
+    tutGuideEvent("groups",groups);
     chain++;
     if(chain>=2)showMsg("天降連鎖 ×"+chain+"！傷害提升",900);
     const batchCells=groups.reduce((sum,g)=>sum+g.cells.length,0);
@@ -23884,6 +23887,58 @@ function openingStartTutorialBattle(){
       {name:f.name+"・首領",bossWave:1,foes:[{name:f.name,elem:weak,hp:260,atk:14,def:0,cd:2,cardId:f.cardId,sprite:f.sprite,big:1}]}]};
   hideOverlay();
   startBattle(def,{stageIdx:-1,openingTutorial:true});
+}
+/* 教學戰鬥逐步引導（2026-12-25）：拖曳→消主角屬性珠→消心珠→相剋提示，玩家照做才推進；
+   橫幅在敵人區底部（不擋棋盤），目標珠發亮提示；非教學戰鬥自動關閉 */
+let tutG=null;
+function tutGuideInit(on){
+  if(tutG){clearInterval(tutG.timer);tutG=null;}
+  const b=document.getElementById("tut-guide");
+  document.querySelectorAll(".orb.tut-hl").forEach(e=>e.classList.remove("tut-hl"));
+  if(!on){if(b)b.hidden=true;return;}
+  const hero=openingHero();
+  tutG={flags:{moved:false,elem:false,heart:false},hero:hero,weak:BEATS[hero.elem],
+    timer:setInterval(tutGuideRefresh,400)};
+  tutGuideShow();
+}
+function tutGuideShow(){
+  if(!tutG)return;const b=document.getElementById("tut-guide");if(!b)return;
+  const h=tutG.hero,en=ELEMS[h.elem].name;let t="";
+  if(!tutG.flags.moved)t="按住任意一顆符石，拖曳移動它——先拖動一顆珠試試看！";
+  else if(!tutG.flags.elem)t="把 3 顆以上的"+en+"屬性珠排成一線消除，"+h.name+"就會攻擊！發亮的珠就是"+en+"屬性珠。";
+  else if(!tutG.flags.heart)t="消除粉紅色的心珠，可以回復隊伍生命！發亮的珠就是心珠。";
+  else t="敵人是"+ELEMS[tutG.weak].name+"屬性，你的"+en+"正好剋它，傷害 1.5 倍——全力打倒它吧！";
+  b.querySelector("#tut-guide-text").textContent=t;
+  b.hidden=false;
+}
+function tutGuideEvent(kind,groups){
+  if(!tutG||!S||!S.openingTutorial)return;
+  let changed=false;
+  if(kind==="move"&&!tutG.flags.moved){tutG.flags.moved=true;changed=true;}
+  if(kind==="groups"&&groups){
+    if(groups.some(g=>g.type===tutG.hero.elem)&&!tutG.flags.elem){tutG.flags.elem=true;changed=true;}
+    if(groups.some(g=>g.type==="heart")&&!tutG.flags.heart){tutG.flags.heart=true;changed=true;}
+  }
+  if(!changed)return;
+  tutGuideShow();tutGuideRefresh();
+  if(tutG.flags.moved&&tutG.flags.elem&&tutG.flags.heart){
+    setTimeout(()=>{if(!tutG)return;clearInterval(tutG.timer);tutG=null;
+      const b=document.getElementById("tut-guide");if(b)b.hidden=true;
+      document.querySelectorAll(".orb.tut-hl").forEach(e=>e.classList.remove("tut-hl"));},3400);
+  }
+}
+function tutGuideRefresh(){
+  if(!tutG)return;
+  if(!S||!S.openingTutorial||S.over){clearInterval(tutG.timer);tutG=null;
+    const b=document.getElementById("tut-guide");if(b)b.hidden=true;
+    document.querySelectorAll(".orb.tut-hl").forEach(e=>e.classList.remove("tut-hl"));return;}
+  document.querySelectorAll(".orb.tut-hl").forEach(e=>e.classList.remove("tut-hl"));
+  if(!S.board)return;
+  let target=null;
+  if(tutG.flags.moved&&!tutG.flags.elem)target=tutG.hero.elem;
+  else if(tutG.flags.moved&&tutG.flags.elem&&!tutG.flags.heart)target="heart";
+  if(!target)return;
+  S.board.forEach(row=>row.forEach(o=>{if(o&&o.type===target&&o.el)o.el.classList.add("tut-hl");}));
 }
 function openingAfterTutorial(){
   const m=openingHero();
@@ -28374,6 +28429,14 @@ html.fx-lite .ritual-rare::before,html.fx-lite .ritual-rare::after{animation:non
 .ritual-rare.rare4{background:linear-gradient(92deg,#ff5f6d,#ffc371,#8be04e,#4dd8ff,#b18cff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.7))}
 .pull-title.friend-result{background:url("assets/gacha-title-plaque.webp") center/contain no-repeat;min-height:56px;display:flex;align-items:center;justify-content:center;font-size:21px;padding:6px 34px;color:#ffe9a8;text-shadow:0 2px 4px rgba(0,0,0,.85),0 0 12px rgba(255,190,88,.35)}
 .fp-remain{display:block;width:fit-content;margin:0 auto 10px;background:#05070c;border:1.5px solid #8a6d2f;border-radius:8px;color:#ffe9a8;padding:6px 18px;font-size:14px}
+/* 教學戰鬥逐步引導（2026-12-25）：敵人區底部對話條＋目標珠發亮，不擋拖曳（pointer-events:none） */
+#tut-guide{position:absolute;left:10px;right:10px;bottom:8px;z-index:30;background:rgba(10,8,4,.9);border:1.5px solid rgba(255,217,77,.8);border-radius:12px;padding:9px 14px 11px;color:#fff3d6;font-size:15.5px;font-weight:700;line-height:1.5;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:none}
+#tut-guide-tag{display:inline-block;background:linear-gradient(180deg,#ffe9a8,#f2b33d);color:#2a1600;font-size:11.5px;font-weight:900;border-radius:99px;padding:1px 9px;margin-right:8px;vertical-align:2px;letter-spacing:.15em}
+#tut-guide-arrow{display:block;color:#ffd94d;font-size:13px;line-height:1;margin-top:2px;animation:tutArrow 0.8s ease-in-out infinite alternate}
+@keyframes tutArrow{from{transform:translateY(0);opacity:.55}to{transform:translateY(4px);opacity:1}}
+#board .orb.tut-hl .ball{box-shadow:0 0 0 3px #ffe066,0 0 16px 5px rgba(255,224,102,.95);animation:tutHlPulse .65s ease-in-out infinite alternate}
+@keyframes tutHlPulse{from{filter:brightness(1.18) saturate(1.15)}to{filter:brightness(1.42) saturate(1.25)}}
+html.fx-lite #board .orb.tut-hl .ball,html.fx-lite #tut-guide-arrow{animation:none}
 </style>
 
 <style id="shop-rewards-social-style">
