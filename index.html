@@ -15943,7 +15943,7 @@ function sealedPhase(ov,best,seq,title,sub,friend,opts){
       await wait(reduced?60:380);
     };
     const finish=()=>{
-      if(finished)return;finished=true;dragging=false;
+      if(finished)return;finished=true;if(window.__crumb)__crumb("extracted");dragging=false;
       clearTimeout(feedTimer);clearTimeout(watchdog);
       if(snapRaf)cancelAnimationFrame(snapRaf);
       ov.classList.remove("feeding","drag-mode");
@@ -16016,7 +16016,7 @@ function sealedPhase(ov,best,seq,title,sub,friend,opts){
         e.preventDefault();
         if(!ready)becomeReady();
         if(snapRaf)cancelAnimationFrame(snapRaf);
-        dragging=true;startY=e.clientY;startP=p;lastStage=0;
+        dragging=true;if(window.__crumb)__crumb("drag-start");startY=e.clientY;startP=p;lastStage=0;
         scene.classList.add("dragging");
         try{scene.setPointerCapture(e.pointerId);}catch(err){}
         armWatchdog();apply();
@@ -16096,7 +16096,7 @@ function pullSummaryHTML(results,isFriend){
   return parts.length?'<p class="pull-summary" id="pull-summary">'+parts.map(x=>'<span class="ps-part">'+x+"</span>").join("")+"</p>":"";
 }
 /* 抽卡防鎖死：任何例外都強制揭曉解鎖，絕不卡在演出裡 */
-function forcePullRecover(){
+function forcePullRecover(){if(window.__crumb)__crumb("recover");
   try{
     if(entranceSkip)entranceSkip();
     const v=$("#entrance");if(v){v.hidden=true;v.innerHTML="";}
@@ -16131,6 +16131,7 @@ async function doPullInner(n){
   const cost=n*5;
   if(pulling)return; /* 無限魔法石：不檢查餘額 */
   pulling=true;
+  if(window.__crumb)__crumb("pull-start");
   const seq=++pullSeq;
   document.body.classList.add("pull-open");
   /* 無限魔法石：不扣款（原價 cost 僅供顯示） */
@@ -16152,7 +16153,7 @@ async function doPullInner(n){
     const ok=await sealedPhase(ov,best,seq,
       pityHit?ic("sparkles")+' 保底觸發！白金卡確定':undefined);
     await Promise.race([preloaded,sleep(300)]);
-    if(!ok||seq!==pullSeq)return;
+    if(!ok||seq!==pullSeq)return;if(window.__crumb)__crumb("reveal-ok");
   }else{
     ov.removeAttribute("data-best");ov.style.animation="none";
     /* 神魔十連：投十石→玩家拉出第一張→其餘九張同機連續抽出→翻面 */
@@ -16342,6 +16343,7 @@ async function doFriendPullInner(n,forceKind){
   const res=doFriendPullPure(P,n,null,forceKind);
   if(!res.ok){toast("友情點數不足：需要 "+res.cost+" 點，現有 "+res.before+" 點");beep(180,.15,"square",.08);return;}
   pulling=true;
+  if(window.__crumb)__crumb("pull-start");
   const seq=++pullSeq,single=n===1,results=res.results;
   document.body.classList.add("pull-open");
   ensureDaily().pulls+=n;
@@ -16357,7 +16359,7 @@ async function doFriendPullInner(n,forceKind){
   if(single){
     const ok=await sealedPhase(ov,best,seq,ic("people")+' 友情封印',"投入友情點數・封印門開啟中…",true);
     await Promise.race([preloaded,sleep(300)]);
-    if(!ok||seq!==pullSeq)return;
+    if(!ok||seq!==pullSeq)return;if(window.__crumb)__crumb("reveal-ok");
   }else{
     ov.removeAttribute("data-best");ov.style.animation="none";
     const ceOk=await sealedPhase(ov,results[0].stars||2,seq,ic("people")+' 友情封印・十連',
@@ -28105,6 +28107,40 @@ body:has(#tab-decomp:not([hidden])) #playerbar{margin:0}
   background:none;border:none;cursor:pointer}
 .dex-cell .dex-btn .bag-thumb{width:100%}
 </style>
+
+<style id="fx-lite-style">
+/* iOS/觸控裝置：抽卡拖曳時的光暈模糊半徑上限（原本最高約 170px，iOS WebKit 每幀重算會把畫面程序打死） */
+html.fx-lite .card-holder{filter:drop-shadow(0 10px 18px rgba(0,0,0,.7)) drop-shadow(0 0 16px var(--rc-glow,rgba(200,212,230,.35))) brightness(calc(1 + var(--pull-p,0)*.14))!important}
+html.fx-lite .sealed2{box-shadow:0 0 0 2px rgba(255,227,161,.95),0 0 20px var(--rc,#ffd23e),0 0 28px var(--rc-glow,rgba(255,210,62,.45)),0 18px 30px rgba(0,0,0,.72)!important}
+html.fx-lite .seal-gears .gear{filter:drop-shadow(0 6px 10px rgba(40,24,4,.55)) brightness(calc(1 + var(--pull-p,0)*.18))!important}
+</style>
+<script id="ios-guard">
+(function(){
+  var ua=navigator.userAgent||"";
+  var ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  var coarse=false; try{coarse=matchMedia("(pointer:coarse)").matches}catch(e){}
+  if(ios||coarse)document.documentElement.classList.add("fx-lite");
+  var KEY="op-orb-crashlog";
+  function read(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return[]}}
+  function write(a){try{localStorage.setItem(KEY,JSON.stringify(a.slice(-40)))}catch(e){}}
+  window.__crumb=function(tag){var a=read();a.push({t:Date.now(),tag:String(tag)});write(a);};
+  window.addEventListener("error",function(e){try{__crumb("error:"+((e.message||"unknown")+"").slice(0,110))}catch(_){}});
+  window.addEventListener("unhandledrejection",function(e){try{__crumb("reject:"+(((e.reason&&e.reason.message)||e.reason||"")+"").slice(0,110))}catch(_){}});
+  var a=read(),last=a[a.length-1];
+  if(last&&["pull-start","drag-start","extracted"].indexOf(last.tag)>=0){
+    var label={"pull-start":"開始抽卡","drag-start":"下拉拖曳","extracted":"抽出翻面"}[last.tag];
+    __crumb("noticed-prev-crash");
+    document.addEventListener("DOMContentLoaded",function(){
+      var d=document.createElement("div");
+      d.style.cssText="position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:99999;background:rgba(24,18,8,.94);color:#ffe9b0;border:1px solid #c9a227;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;text-align:center";
+      d.textContent="上次抽卡在「"+label+"」時中斷，已自動記錄。點此關閉；若還會發生，請截圖這行告訴 Luffy。";
+      d.addEventListener("click",function(){d.remove()});
+      document.body.appendChild(d);
+      setTimeout(function(){if(d.parentNode)d.remove()},12000);
+    });
+  }
+})();
+</script>
 </body>
 </html>
 
