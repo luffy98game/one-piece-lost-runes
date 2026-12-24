@@ -5067,6 +5067,8 @@ button:active:not(.node):not(.node-label):not(.center-tab){transform:translateY(
       <button class="shortcut" id="btn-notice"><span class="si"><svg class="ic" aria-hidden="true"><use href="#i-megaphone"></use></svg></span>公告</button>
       <button class="shortcut" id="btn-dex"><span class="si"><svg class="ic" aria-hidden="true"><use href="#i-scroll"></use></svg></span>圖鑑</button>
       <button class="shortcut" id="btn-howto"><span class="si"><svg class="ic" aria-hidden="true"><use href="#i-compass"></use></svg></span>玩法說明</button>
+      <button class="shortcut" id="btn-rewards"><span class="si"><svg class="ic" aria-hidden="true"><use href="#i-gift"></use></svg></span>獎賞<span class="sc-badge" id="reward-badge" hidden></span></button>
+      <button class="shortcut" id="btn-social"><span class="si"><svg class="ic" aria-hidden="true"><use href="#i-people"></use></svg></span>社群<span class="sc-badge" id="social-badge" hidden></span></button>
     </div>
     <button class="more-modes" id="btn-more-modes" aria-label="更多玩法與世界地圖" hidden>更多玩法・世界地圖<span class="badge" id="more-modes-badge" hidden></span></button>
     <div class="team-strip gframe">
@@ -11569,7 +11571,11 @@ function settleTowerClearPure(player,kind,floor){
   else st.cleared[kind]=true;
   player.tower=st;
   player.berries=(player.berries||0)+rw.berries;
-  player.stones=(player.stones||0)+rw.stones;
+  /* 屬性關首通魔法石改制（2026-12-24）：首通 3 石進獎賞箱（claimStones 回傳、由 victory 入箱）；
+     重打 1 石與 Boss 石維持直接入帳 */
+  const claimStones=(kind!=="boss"&&first)?rw.stones:0;
+  const directStones=rw.stones-claimStones;
+  player.stones=(player.stones||0)+directStones;
   player.exp=(player.exp||0)+rw.exp;
   player.rank=(typeof player.rank==="number"&&player.rank>=1)?Math.floor(player.rank):1;
   let rankUp=0;
@@ -11577,7 +11583,7 @@ function settleTowerClearPure(player,kind,floor){
     player.stamina=29+player.rank;player.staminaAt=Date.now();}
   const rankStones=rankUp*2;
   if(rankStones)player.stones+=rankStones;
-  return {berries:rw.berries,stones:rw.stones,exp:rw.exp,first,
+  return {berries:rw.berries,stones:directStones,claimStones,exp:rw.exp,first,
     clearedCount:towerClearedCount(st),bossUnlocked:towerBossUnlocked(st),
     nextFloor:st.floor,rankUp,rankStones};
 }
@@ -14385,6 +14391,113 @@ function renderShop(){
   };
   if(cloudToken&&!friendsMeCache)fetchFriendsMe().then(me=>{const t=$("#tab-shop");if(me&&t&&!t.hidden)renderShop();});
 }
+/* ================= 獎賞箱（2026-12-24 定版，版式照神魔獎賞頁） =================
+   首通獎勵（主線/副本首通魔法石、封印突破、輪迴層數獎賞、寶樹塔屬性關首通）
+   先進獎賞箱、玩家領取才入帳。本機模式存 P.claims；雲端模式由伺服器 claims 表管理。 */
+let cloudClaimsCache=null; /* {claims:[], pending:n} */
+function rewardPendingCount(){
+  if(cloudToken&&cloudClaimsCache)return cloudClaimsCache.pending;
+  return pendingClaimsLocal();
+}
+function updateRewardBadge(){
+  const b=$("#reward-badge");if(!b)return;
+  const n=rewardPendingCount();
+  b.hidden=!(n>0);b.textContent=n>99?"99+":String(n);
+}
+async function refreshCloudClaims(){
+  if(!cloudToken)return null;
+  try{
+    const r=await cloudApi("/claims");
+    cloudClaimsCache={claims:r.claims||[],pending:r.pending||0};
+    updateRewardBadge();return cloudClaimsCache;
+  }catch(e){return cloudClaimsCache;}
+}
+function claimContentText(c){
+  const parts=[];
+  if(c.stones)parts.push("魔法石獎賞 × "+c.stones);
+  if(c.berries)parts.push("貝里 "+fmt(c.berries));
+  (c.cards||[]).forEach(id=>{const m=CARD_MAP[id];if(m)parts.push(m.name);});
+  return parts.join("・")||"獎賞";
+}
+function rewardRowHTML(c){
+  return '<div class="reward-row" style="background-image:url(assets/reward-row.webp)">'+
+    '<span class="sr-main"><span class="sr-name">'+escHtml(c.title)+'</span>'+
+    '<span class="sr-sub">'+escHtml(c.sub||"")+(c.sub?"・":"")+escHtml(claimContentText(c))+'</span></span>'+
+    (c.claimed?'<span class="reward-got">已獲得獎賞</span>'
+      :'<button class="reward-claim" data-claim="'+escHtml(String(c.id))+'">領取</button>')+'</div>';
+}
+async function showRewards(){
+  showOverlay('<div class="sheet gpage rewards-page"><div class="seal-titlebar"><button class="seal-back" onclick="hideOverlay()" aria-label="返回"><img src="assets/gacha-back.webp" alt="" draggable="false"></button><span class="st-text">獎賞</span></div><p class="shop-note">讀取中…</p></div>');
+  let list;
+  if(cloudToken){
+    const cache=await refreshCloudClaims();
+    list=cache?cache.claims:[];
+  }else{
+    const all=(Array.isArray(P.claims)?P.claims:[]).slice();
+    list=all.filter(c=>!c.claimed).concat(all.filter(c=>c.claimed).reverse().slice(0,20));
+  }
+  const pending=list.filter(c=>!c.claimed);
+  showOverlay('<div class="sheet gpage rewards-page"><div class="seal-titlebar"><button class="seal-back" onclick="hideOverlay()" aria-label="返回"><img src="assets/gacha-back.webp" alt="" draggable="false"></button><span class="st-text">獎賞</span></div>'+
+    (pending.length>1?'<button class="btn reward-all" id="reward-claim-all">全部領取（'+pending.length+'）</button>':"")+
+    (list.length?list.map(rewardRowHTML).join(""):'<p class="reward-empty">目前沒有獎賞<br>通關主線與副本的首通獎勵會送到這裡。</p>')+'</div>');
+  document.querySelectorAll("[data-claim]").forEach(b=>{
+    b.onclick=()=>claimReward(b.dataset.claim);
+  });
+  const all=$("#reward-claim-all");
+  if(all)all.onclick=()=>claimAllRewards();
+}
+async function claimReward(id){
+  if(cloudToken){
+    try{
+      await cloudSyncUp();
+      const r=await cloudApi("/claims/claim",{claimId:+id,rev:cloudRev});
+      cloudAdopt(r.save,r.rev);
+      await refreshCloudClaims();
+      sfx.levelup();toast("獎賞已入帳");showRewards();
+    }catch(e){
+      if(e&&e.body&&e.body.error==="BAG_FULL"){bagFullToast();return;}
+      toast("領取失敗："+cloudErrText(e));
+    }
+    return;
+  }
+  const c=(P.claims||[]).find(x=>String(x.id)===String(id));
+  if(!c||c.claimed)return;
+  if(c.cards&&c.cards.length&&!bagRoomFor(c.cards.length)){bagFullToast();return;}
+  P.stones=Math.min(999999,(P.stones||0)+(c.stones||0));
+  P.berries=(P.berries||0)+(c.berries||0);
+  (c.cards||[]).forEach(cid=>grantCardCopy(P,cid));
+  c.claimed=true;
+  try{saveAutoSave(true);}catch(e){}
+  updateRewardBadge();
+  sfx.levelup();toast("獎賞已入帳");showRewards();
+}
+async function claimAllRewards(){
+  if(cloudToken){
+    try{
+      await cloudSyncUp();
+      const r=await cloudApi("/claims/claim-all",{rev:cloudRev});
+      cloudAdopt(r.save,r.rev);
+      await refreshCloudClaims();
+      sfx.levelup();toast(r.claimedIds&&r.claimedIds.length?("已領取 "+r.claimedIds.length+" 份獎賞"):"沒有可領取的獎賞");showRewards();
+    }catch(e){toast("領取失敗："+cloudErrText(e));}
+    return;
+  }
+  let n=0;
+  (P.claims||[]).filter(c=>!c.claimed).forEach(c=>{
+    if(c.cards&&c.cards.length&&!bagRoomFor(c.cards.length))return; /* 卡片獎賞背包不夠先跳過 */
+    P.stones=Math.min(999999,(P.stones||0)+(c.stones||0));
+    P.berries=(P.berries||0)+(c.berries||0);
+    (c.cards||[]).forEach(cid=>grantCardCopy(P,cid));
+    c.claimed=true;n++;
+  });
+  try{saveAutoSave(true);}catch(e){}
+  updateRewardBadge();
+  sfx.levelup();toast(n?("已領取 "+n+" 份獎賞"):"沒有可領取的獎賞");showRewards();
+}
+{const rb=$("#btn-rewards");if(rb)rb.onclick=()=>{sfx.ui();showRewards();};
+ const sb=$("#btn-social");if(sb)sb.onclick=()=>{sfx.ui();showSocial();};}
+setTimeout(()=>{try{refreshCloudClaims();}catch(e){}},1600); /* 開機後（所有 script 宣告完成）才讀雲端獎賞數；cloudToken 在後段 script 才宣告，頂層不可直讀 */
+
 function showHowto(){
   const orb=t=>'<i class="howto-orb '+t+'" aria-hidden="true"></i>';
   const cell=(t,l)=>'<span class="cell">'+orb(t)+'<span class="lbl">'+l+'</span></span>';
@@ -18654,10 +18767,12 @@ function sanitizeSave(data){
   if(Array.isArray(data.claims))data.claims.slice(-100).forEach(c=>{
     if(!plain(c))return;
     const cs=(v,n)=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,n):"";
+    const clStones=num(c.stones,0,0,99999),clBerries=num(c.berries,0,0,999999999),
+      clCards=Array.isArray(c.cards)?c.cards.filter(isCard).slice(0,10):[];
+    if(!clStones&&!clBerries&&!clCards.length)return; /* 無內容的空獎賞不帶入 */
     out.claims.push({id:typeof c.id==="string"?c.id.slice(0,40):("L"+out.claims.length),
       title:cs(c.title,40)||"獎賞",sub:cs(c.sub,60),
-      stones:num(c.stones,0,0,99999),berries:num(c.berries,0,0,999999999),
-      cards:Array.isArray(c.cards)?c.cards.filter(isCard).slice(0,10):[],
+      stones:clStones,berries:clBerries,cards:clCards,
       at:num(c.at,0,0,9999999999999),claimed:c.claimed===true});
   });
   out.poolIdx=num(data.poolIdx,0,0,POOLS.length-1);
@@ -19070,8 +19185,10 @@ async function cloudSettleThenVictory(){
       cardDrops:(g.drops||[]).map(d=>d.id),cardGrants:(g.drops||[]).map(d=>({id:d.id,grant:{copies:d.copies||1}})),
       skillUps:g.skillUps||[],
       sealReward:g.sealReward||null,rankUp:g.rankUp||0,rankStones:g.rankStones||0,fpGain:g.fpGain||0,
+      claims:g.claims||[],
       first:!!g.first,bonus:!!(cp.payload&&cp.payload.mult>1)};
     cloudAdopt(r.save,r.rev);
+    if(g.claims&&g.claims.length)refreshCloudClaims();
   }catch(e){
     toast("雲端結算失敗（獎勵未入帳，請檢查網路）："+cloudErrText(e));
     st._cloudGranted={drops:[],stones:0,fpGain:0,first:false,miles:[]};
@@ -19091,8 +19208,8 @@ async function cloudNewsLoopDefeat(){
   }catch(e){toast("雲端結算失敗："+cloudErrText(e));}
   presentLose(resultCardOpen("lose",ic("skull")+" 偉大航道中途折返…",
     '本次推進到第 <b>'+(S.wave+1)+'</b> 層。已得的靈魂石照常結算入帳'+
-    (info&&info.miles&&info.miles.length?'；層數獎賞達成：'+info.miles.join("、")+" 層":'')+'。明天可再挑戰一次。')+
-    statsHtml()+(info?newsLootHTML(info.drops,info.stones,0,0):"")+
+    (info&&info.miles&&info.miles.length?'；層數獎賞達成：'+info.miles.join("、")+" 層，獎賞已送到獎賞箱":'')+'。明天可再挑戰一次。')+
+    statsHtml()+(info?newsLootHTML(info.drops,(info.claims||[]).reduce((s,c)=>s+(c.stones||0),0),0,0,0,!!(info.claims&&info.claims.length)):"")+
     '<button class="btn" onclick="showNewsPaper()">回世界經濟新聞社</button>'+
     '<button class="btn ghost" onclick="goMap()">回地圖</button></div></div>',0);
 }
@@ -22272,12 +22389,14 @@ function victory(){
     if(!S.lootGiven){
       S.lootGiven=true;loot=settleTowerClearPure(P,tw.kind,tw.floor);
       if(loot){
+        if(loot.claimStones>0)pushClaim({title:ELEMS[tw.kind].name+"屬性關 首通獎勵",sub:"寶樹亞當・第"+tw.floor+"層",stones:loot.claimStones,berries:0,cards:[]});
         twSkillUps=applyBattleSkillRounds(S.waves.length); /* 練技：通關累積回合 */
         ensureDaily().clears++;
       }
     }
     const st=towerState();
-    const lootHtml=loot?'<div class="loot-title">'+ic("gift")+' 爬塔掉落（已入帳）</div>'+
+    const lootHtml=loot?'<div class="loot-title">'+ic("gift")+' 爬塔掉落</div>'+
+      (loot.claimStones?'<div class="first-clear">首通魔法石 ×'+loot.claimStones+' 已送到獎賞箱，記得去領取</div>':"")+
       '<div class="loot-grid" style="margin-top:9px">'+
       '<div class="loot-item"><div class="berry-big">'+ic("coin")+'</div><div class="lname">貝里</div>'+
       '<div class="lcount">'+fmt(loot.berries)+'</div></div>'+
@@ -22316,9 +22435,13 @@ function victory(){
     if(!S._cloud){ /* 本機模式才在客戶端入帳；雲端模式已由伺服器入帳並 adopt 存檔 */
     if(S.battleFriend)loot.fpGain=addFriendPtsPure(P,FP_HELPER_CLEAR);
     P.berries+=loot.berries;
-    loot.stones=loot.first?5:1;
+    /* 首通獎勵改制（2026-12-24）：首通 5 石不直接入帳，改進獎賞箱；重打 1 石與每日首通 +3 維持直接入帳 */
+    loot.firstStones=loot.first?5:0;
+    loot.stones=loot.first?0:1;
     if(P.lastDailyClear!==todayStr()){P.lastDailyClear=todayStr();loot.stones+=3;loot.daily=true;}
     P.stones+=loot.stones;
+    let mainClaim=null;
+    if(loot.firstStones>0)mainClaim={title:(S.stageDef.name||"主線關卡")+" 首通獎勵",sub:"主線首通獎勵",stones:loot.firstStones,berries:0,cards:[]};
     loot.cardGrants=(loot.cardDrops||[]).map(id=>({id,grant:grantCardCopy(P,id)}));
     loot.skillUps=applyBattleSkillRounds(S.waves.length); /* 練技：通關累積戰鬥回合（=層數）到出場隊員 */
     ensureDaily().clears++;
@@ -22327,12 +22450,17 @@ function victory(){
     loot.rankUp+=gainRankExp(P,0);
     if(loot.rankUp>0){P.stamina=maxStamina();P.staminaAt=Date.now();}
     if(loot.rankUp){loot.rankStones=loot.rankUp*2;P.stones+=loot.rankStones;}
-    /* 封印突破獎勵（drops-rewards.json，現行維基文字、可能含後期調整） */
+    /* 封印突破獎勵（drops-rewards.json）：改制後併入首通獎賞，一起進獎賞箱 */
     if(loot.first&&SEAL_END.includes(S.stageIdx)){
       const sr=SEAL_REWARDS[S.stageDef.seal];
-      if(sr){P.stones+=sr.stones;P.berries+=sr.berries;
-        loot.sealReward={seal:S.stageDef.seal,stones:sr.stones,berries:sr.berries};}
+      if(sr){
+        if(!mainClaim)mainClaim={title:(S.stageDef.name||"主線關卡")+" 首通獎勵",sub:"",stones:0,berries:0,cards:[]};
+        mainClaim.stones+=sr.stones;mainClaim.berries+=sr.berries;
+        mainClaim.sub="第"+S.stageDef.seal+"封印突破獎勵";
+        loot.sealReward={seal:S.stageDef.seal,stones:sr.stones,berries:sr.berries,inClaims:true};
+      }
     }
+    if(mainClaim&&(mainClaim.stones>0||mainClaim.berries>0)){pushClaim(mainClaim);loot.claims=[mainClaim];}
     if(!P.cleared.includes(S.stageIdx))P.cleared.push(S.stageIdx);
     }
     saveAutoSave(true);
@@ -22342,10 +22470,12 @@ function victory(){
   /* Complete 結算面板（照參考圖）：貝里/Exp/友情點數三列用真實入帳值，
      掉落格保留魔法石/武裝/卡片/素材（貝里・經驗・友情點數改列面板不重複） */
   const lootHtml=loot?'<div class="loot-title">'+ic("gift")+' 通關掉落</div>'+
-    (loot.first?'<div class="first-clear">首次通關獎勵加倍</div>':"")+
+    ((loot.claims&&loot.claims.length)?'<div class="first-clear">首通獎勵已送到獎賞箱，記得去領取</div>':(loot.first?'<div class="first-clear">首次通關獎勵加倍</div>':""))+
     (loot.bonus?'<div class="first-clear">Bonus 地區加倍：經驗・貝里・掉落率 ×2</div>':"")+
-    (loot.sealReward?'<div class="first-clear">'+ic("trophy")+' 第'+loot.sealReward.seal+'封印突破獎勵：魔法石 ×'+loot.sealReward.stones+(loot.sealReward.berries?'＋貝里 '+fmt(loot.sealReward.berries):"")+'</div>':"")+
+    (loot.sealReward?'<div class="first-clear">'+ic("trophy")+' 第'+loot.sealReward.seal+'封印突破獎勵：魔法石 ×'+loot.sealReward.stones+(loot.sealReward.berries?'＋貝里 '+fmt(loot.sealReward.berries):"")+(loot.sealReward.inClaims?'（已送到獎賞箱）':'')+'</div>':"")+
     '<div class="loot-grid" style="margin-top:9px">'+
+    ((loot.claims&&loot.claims.length)?'<div class="loot-item"><div class="berry-big">'+stoneIc("big")+'</div><div class="lname">魔法石（首通獎賞・獎賞箱）</div>'+
+    '<div class="lcount">× '+loot.claims.reduce((s,c)=>s+(c.stones||0),0)+'</div></div>':"")+
     '<div class="loot-item"><div class="berry-big">'+stoneIc("big")+'</div><div class="lname">魔法石'+(loot.daily?"（每日首通+3）":"")+'</div>'+
     '<div class="lcount">× '+loot.stones+'</div></div>'+
     (loot.rankStones?'<div class="loot-item"><div class="berry-big">'+ic("flag")+'</div><div class="lname">Rank 提升獎勵</div>'+
@@ -24448,15 +24578,16 @@ function newsLoopSettle(clearedWaves){
   LOOP_SOUL_LAYERS.forEach(L=>{if(clearedWaves>=L){const id="c"+(280+Math.floor(Math.random()*5));drops.push(id,id);}}); /* 靈魂石層原必掉 1 張 → 雙倍 2 張 */
   drops.forEach(id=>grantCardCopy(P,id));
   LOOP_MILES.forEach(([L,s])=>{if(clearedWaves>=L&&!N.loopMiles[L]){N.loopMiles[L]=1;stones+=s*2;miles.push(L);}}); /* 層數獎賞（一次性）比照首通魔法石 ×2 */
-  if(stones)P.stones+=stones;
+  /* 層數獎賞改制（2026-12-24）：不直接入帳，改進獎賞箱領取才入帳（與伺服器 settleLoop 同步） */
+  if(stones)pushClaim({title:"無盡的偉大航道 層數獎賞",sub:"輪迴層數獎賞（"+miles.join("、")+" 層）",stones:stones,berries:0,cards:[]});
   if(clearedWaves>(N.loopBest||0))N.loopBest=clearedWaves;
-  return {drops:drops,stones:stones,miles:miles};
+  return {drops:drops,stones:0,claimStones:stones,miles:miles};
 }
-function newsLootHTML(drops,stones,berries,exp,fp){
+function newsLootHTML(drops,stones,berries,exp,fp,stonesInBox){
   let h='<div class="loot-title">通關掉落（雙倍獎勵・已入帳）</div><div class="loot-grid" style="margin-top:9px">';
   h+='<div class="loot-item"><div class="berry-big">'+ic("coin")+'</div><div class="lname">貝里</div><div class="lcount">'+fmt(berries)+'</div></div>';
   h+='<div class="loot-item"><div class="berry-big">'+ic("star")+'</div><div class="lname">經驗</div><div class="lcount">+'+fmt(exp)+'</div></div>';
-  if(stones)h+='<div class="loot-item"><div class="berry-big">'+stoneIc("big")+'</div><div class="lname">魔法石</div><div class="lcount">× '+stones+'</div></div>';
+  if(stones)h+='<div class="loot-item"><div class="berry-big">'+stoneIc("big")+'</div><div class="lname">魔法石'+(stonesInBox?'（獎賞箱）':'')+'</div><div class="lcount">× '+stones+'</div></div>';
   if(fp)h+='<div class="loot-item"><div class="berry-big">'+ic("heart")+'</div><div class="lname">友情點數（戰友）</div><div class="lcount">+'+fp+'</div></div>';
   drops.forEach(id=>{const c=CARD_MAP[id];if(!c)return;
     h+='<div class="loot-item" style="width:92px"><span class="loot-thumb" data-elem="'+c.elem+'">'+bagThumbHTML(c,{mini:true,cd:true})+'</span><div class="lname">卡片掉落</div><div class="lcount" style="font-size:12px">'+escHtml(c.name)+'</div></div>';});
@@ -24466,25 +24597,26 @@ function newsLootHTML(drops,stones,berries,exp,fp){
 function newsVictory(before){
   const ctx=S.news,st=NEWS_STAGE_MAP[ctx.stageId];
   const diff=st.diffs.find(d=>d.key===ctx.diff)||st.diffs[0];
-  if(S._cloud){ /* 雲端模式：掉落/獎勵已由伺服器入帳，這裡只照 granted 呈現 */
+  if(S._cloud){ /* 雲端模式：掉落/獎勵已由伺服器入帳，首通獎賞由伺服器進獎賞箱，這裡只照 granted 呈現 */
     const g=S._cloudGranted||{drops:[],stones:0,fpGain:0,first:false,miles:[]};
     const stateC=newsStageState(st);
+    const gClaimStones=(g.claims||[]).reduce((s,c)=>s+(c.stones||0),0);
     presentWin(resultCardOpen("win",ic("flag")+" "+escHtml(st.name)+" 通關！",
-      (g.first?'首通獎勵已入帳。':'')+(g.miles&&g.miles.length?('層數獎賞達成：'+g.miles.join("、")+" 層。"):'')+
+      ((g.claims&&g.claims.length)?'首通獎勵已送到獎賞箱，記得去領取。':(g.first?'首通獎勵已入帳。':''))+(g.miles&&g.miles.length?('層數獎賞達成：'+g.miles.join("、")+" 層。"):'')+
       (st.dropUnconfigured?'注意：Boss 卡片資料未配置，本場未發放 Boss 卡（見驗收報告）。':''),
       "assets/c0eb16a12a324c83d6cc757d851f6b6e.webp","50% 30%")+
-      statsHtml()+newsLootHTML(g.drops,g.stones,(S.stageDef.berries||0)*2,(S.stageDef.exp||0)*2,g.fpGain)+
+      statsHtml()+newsLootHTML(g.drops,g.stones+gClaimStones,(S.stageDef.berries||0)*2,(S.stageDef.exp||0)*2,g.fpGain,!!(g.claims&&g.claims.length))+
       ((g.skillUps&&g.skillUps.length)?'<div class="loot-grid" style="margin-top:9px">'+skillUpsLootHTML(g.skillUps)+'</div>':"")+
       (stateC.open?'<button class="btn" onclick="showNewsPrep(\''+st.id+'\',\''+diff.key+'\')">再打一次</button>':"")+
       '<button class="btn ghost" onclick="showNewsPaper()">回世界經濟新聞社</button>'+
       '<button class="btn ghost" onclick="goMap()">回地圖</button></div></div>',before);
     return;
   }
-  let drops=[],stones=0,first=false,loopInfo=null,fpGain=0,skillUps=[];
+  let drops=[],stones=0,first=false,loopInfo=null,fpGain=0,skillUps=[],claimStones=0;
   if(!S.lootGiven){
     S.lootGiven=true;
     if(S.battleFriend)fpGain=addFriendPtsPure(P,FP_HELPER_CLEAR); /* 帶戰友通關友情點數 +50（2026-12-24 使用者定版，比照主線結算） */
-    if(st.cat==="loop"){loopInfo=newsLoopSettle(S.waves.length);drops=loopInfo.drops;stones=loopInfo.stones;}
+    if(st.cat==="loop"){loopInfo=newsLoopSettle(S.waves.length);drops=loopInfo.drops;claimStones=loopInfo.claimStones||0;}
     else{
       drops=newsRollDrops(st,S.stageDef);
       drops.forEach(id=>grantCardCopy(P,id));
@@ -24492,11 +24624,12 @@ function newsVictory(before){
       const key=st.id+":"+diff.key;
       first=!ensureNews().cleared[key];
       if(first){ensureNews().cleared[key]=1;
-        if(diff.firstStones){stones+=diff.firstStones*2;P.stones+=diff.firstStones*2;}} /* 首通魔法石 ×2（原始值在 diffs 不動、只在此套用一次） */
+        if(diff.firstStones)claimStones+=diff.firstStones*2;} /* 首通魔法石 ×2 改進獎賞箱（原始值在 diffs 不動） */
       if(st.cat==="emg"&&ctx.emgWhich){
         const ek=st.id+":"+ctx.emgWhich;
-        if(!ensureNews().emgFirst[ek]){ensureNews().emgFirst[ek]=1;stones+=2;P.stones+=2;first=true;} /* 緊急首通石 1 → ×2 */
+        if(!ensureNews().emgFirst[ek]){ensureNews().emgFirst[ek]=1;claimStones+=2;first=true;} /* 緊急首通石 1 → ×2，改進獎賞箱 */
       }
+      if(claimStones>0)pushClaim({title:st.name+" 首通獎勵",sub:"副本首通獎勵",stones:claimStones,berries:0,cards:[]});
     }
     P.berries+=(S.stageDef.berries||0)*2; /* 貝里 ×2 */
     P.exp+=(S.stageDef.exp||0)*2; /* 通關經驗 ×2 */
@@ -24507,10 +24640,10 @@ function newsVictory(before){
   }
   const state=newsStageState(st);
   presentWin(resultCardOpen("win",ic("flag")+" "+escHtml(st.name)+" 通關！",
-    (first?'首通獎勵已入帳。':'')+(loopInfo&&loopInfo.miles.length?('層數獎賞達成：'+loopInfo.miles.join("、")+" 層。"):'')+
+    (claimStones>0?'首通獎勵已送到獎賞箱，記得去領取。':(first?'首通獎勵已入帳。':''))+(loopInfo&&loopInfo.miles.length?('層數獎賞達成：'+loopInfo.miles.join("、")+" 層"+(loopInfo.claimStones?'，獎賞已送到獎賞箱':'')+"。"):'')+
     (st.dropUnconfigured?'注意：Boss 卡片資料未配置，本場未發放 Boss 卡（見驗收報告）。':''),
     "assets/c0eb16a12a324c83d6cc757d851f6b6e.webp","50% 30%")+
-    statsHtml()+newsLootHTML(drops,stones,(S.stageDef.berries||0)*2,(S.stageDef.exp||0)*2,fpGain)+
+    statsHtml()+newsLootHTML(drops,claimStones,(S.stageDef.berries||0)*2,(S.stageDef.exp||0)*2,fpGain,claimStones>0)+
     (skillUps.length?'<div class="loot-grid" style="margin-top:9px">'+skillUpsLootHTML(skillUps)+'</div>':"")+
     (state.open?'<button class="btn" onclick="showNewsPrep(\''+st.id+'\',\''+diff.key+'\')">再打一次</button>':"")+
     '<button class="btn ghost" onclick="showNewsPaper()">回世界經濟新聞社</button>'+
@@ -24524,8 +24657,8 @@ function newsDefeat(){
     if(!S.lootGiven){S.lootGiven=true;info=newsLoopSettle(S.wave);saveAutoSave(true);}
     presentLose(resultCardOpen("lose",ic("skull")+" 偉大航道中途折返…",
       '本次推進到第 <b>'+(S.wave+1)+'</b> 層。已得的靈魂石照常結算入帳'+
-      (info&&info.miles.length?'；層數獎賞達成：'+info.miles.join("、")+" 層":'')+'。明天可再挑戰一次。')+
-      statsHtml()+(info?newsLootHTML(info.drops,info.stones,0,0):"")+
+      (info&&info.miles.length?'；層數獎賞達成：'+info.miles.join("、")+" 層，獎賞已送到獎賞箱":'')+'。明天可再挑戰一次。')+
+      statsHtml()+(info?newsLootHTML(info.drops,info.claimStones||0,0,0,0,!!info.claimStones):"")+
       '<button class="btn" onclick="showNewsPaper()">回世界經濟新聞社</button>'+
       '<button class="btn ghost" onclick="goMap()">回地圖</button></div></div>',0);
     return;
