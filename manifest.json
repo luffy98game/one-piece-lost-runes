@@ -1,7 +1,7 @@
 {
- "version": 13,
- "generatedAt": "2026-12-25T01:23:44+08:00",
- "totalSize": 155012876,
+ "version": 14,
+ "generatedAt": "2026-12-25T01:53:00+08:00",
+ "totalSize": 155169371,
  "fileCount": 1913,
  "files": [
   {
@@ -11,8 +11,8 @@
   },
   {
    "path": "index.html",
-   "size": 3009444,
-   "sha256": "8e2bbf1d9a9836ed660aad72af3526d400b25c080a8bd3511fee0bbfec90e7d0"
+   "size": 3011723,
+   "sha256": "d0d60ce0cd1a018337f0da3a6646952fd29bd927ef1274163c044d44e15320e4"
   },
   {
    "path": "assets/00181008ccb2b4484a8022a8b31582c8.webp",
@@ -7701,8 +7701,8 @@
   },
   {
    "path": "assets/gacha-machine.webp",
-   "size": 241822,
-   "sha256": "6d63ee0d73542ae67fae1a5575340c01a48a6bb0bb153105106635f1e780dea0"
+   "size": 374228,
+   "sha256": "cb0b5dec3614e6ba31d8c76359061625ac08c1ceaf56b4cf30b2a618684fa532"
   },
   {
    "path": "assets/gacha-plate-ten.webp",
@@ -7751,8 +7751,8 @@
   },
   {
    "path": "assets/gacha-temple.webp",
-   "size": 149934,
-   "sha256": "2989f2a35b2aecc0ee528fe4674cc51ef190e2aa5b01bab55c14678188b73364"
+   "size": 171744,
+   "sha256": "14f754eafc29f880ce0e3c2709f48e75f043bc326e610fb28f20342ceeef5e33"
   },
   {
    "path": "assets/gacha-title-plaque.webp",
