@@ -10569,8 +10569,10 @@ function portraitOf(m){return m.portrait||m.img;}
 /* 小圖縮圖版（assets/thumb/ 200px，ASSET_REGISTRY 已登記，IPA 內嵌同樣可用）：
    背包/圖鑑/小卡/頭像等小尺寸顯示載縮圖，大立繪（卡面/技能切入/登場）仍用原圖，
    畫質不降、開啟與捲動更快；縮圖缺檔自動退回原圖 */
-function thumbOf(src){return src&&src.indexOf("assets/")===0&&src.indexOf("assets/thumb/")!==0&&src.indexOf("card-back-")<0
-  ?assetURL("assets/thumb/"+src.slice(7).split("/").pop()):src;}
+function thumbOf(src){if(!(src&&src.indexOf("assets/")===0&&src.indexOf("assets/thumb/")!==0&&src.indexOf("card-back-")<0))return src;
+  var u=assetURL("assets/thumb/"+src.slice(7).split("/").pop());
+  u=u.replace(/([?&])v=[^&]*&?/g,"$1").replace(/[?&]$/,"");
+  return u+(u.indexOf("?")<0?"?v=":"&v=")+"20261224-av2";}
 /* 未作畫卡判定（第四批 285-354 新圖已全數加入，目前無 pending 卡） */
 function isArtPending(m){return !!m&&m.art==="pending";}
 function thumbImg(src,alt,cls,style){return '<img '+(cls?'class="'+cls+'" ':"")+'src="'+thumbOf(src)+
