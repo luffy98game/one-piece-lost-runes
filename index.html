@@ -10895,23 +10895,24 @@ function showBattleFriendPicker(stageIdx){
    對照不到的經典系列（現有卡沒有，未放入、未捏造）：武僧、小精靈、面具、
    元素精靈蛋（目前只有水晶龍蛋一條）、2★游俠（游俠只有 3★）。 */
 /*FP-LOGIC-START*/
-const FP_COST=100,FP_CAP=99999,FP_HELPER_CLEAR=10;
+const FP_COST=200,FP_CAP=99999,FP_HELPER_CLEAR=10; /* 友情召喚照原版：單抽 200 點、十連 2000 點 */
+/* 友情池（2026-12-24 依查考重建）：普通戰鬥 50%／進化素材 30%／經驗素材 15%／稀有 5%。
+   只放查證或部分查證可友抽者：大眾臉系列（地精/精靈/蜥蜴/史萊姆/狼人）、
+   電話蟲低階（進化素材，二手來源「各式素材」，列部分查證，僅 1-2★）、
+   功夫海牛＝靈魂石（經驗素材，最遲 3.1 有官方友抽加倍活動）、
+   稀有＝主角 2★/神獸 2★/防龍 3★/遊俠 3★（皆已查證友抽可得，遊俠時點部分查證）。
+   西方魔獸原版僅石抽、傑爾馬/空島神兵友抽未查證——皆已移除，不得放回。 */
 const FRIEND_POOL=[
- {kind:"basic",rate:65,label:"基礎小怪 1-3★",groups:[
-   {name:"西洋棋霍米茲",series:8},{name:"海軍士兵",series:4},
-   {name:"送報海鷗",series:5},{name:"魚人戰士",series:6},
-   {name:"女性戰鬥員",series:7},{name:"殭屍軍團",series:9},
-   {name:"傑爾馬66",series:13},{name:"空島神兵",series:24}]},
- {kind:"material",rate:32,label:"強化進化素材 1-3★",groups:[
-   {name:"電話蟲（進化素材）",ids:["c241","c242","c243","c244","c245","c246","c247","c248","c249","c250","c251","c252","c253","c254","c255"]},
-   {name:"功夫海牛（強化素材）",ids:["c270","c271","c272","c273","c274","c275","c276","c277","c278","c279","c280","c281","c282","c283","c284"]},
-   {name:"名刀（特殊素材）",ids:["c264","c265"]},
-   {name:"空島貝（特殊素材）",ids:["c267","c268"]},
-   {name:"惡魔果實（特殊素材）",ids:["c261","c262"]}]},
- {kind:"rare",rate:3,label:"稀有大獎",groups:[
-   {name:"五主角 2★",series:1,stars:2},{name:"超新星 3★",series:11,stars:3},
-   {name:"巨型生物 3★",series:3,stars:3},{name:"珍獸夥伴 3★",series:2,stars:3},
-   {name:"飛六胞 3★",series:14,stars:3}]}
+ {kind:"battle",rate:50,label:"普通戰鬥角色 1-3★",groups:[
+   {name:"海軍士兵",series:4},{name:"送報海鷗",series:5},{name:"魚人戰士",series:6},
+   {name:"西洋棋霍米茲",series:8},{name:"殭屍軍團",series:9}]},
+ {kind:"evo",rate:30,label:"進化素材 1-2★",groups:[
+   {name:"電話蟲（進化素材・低階）",ids:["c241","c242","c243","c244","c245","c246","c247","c248","c249","c250"]}]},
+ {kind:"exp",rate:15,label:"經驗強化素材",groups:[
+   {name:"功夫海牛（靈魂石）",ids:["c270","c271","c272","c273","c274","c275","c276","c277","c278","c279","c280","c281","c282","c283","c284"]}]},
+ {kind:"rare",rate:5,label:"稀有戰鬥角色",groups:[
+   {name:"五主角 2★",series:1,stars:2},{name:"珍獸夥伴 2★",series:2,stars:2},
+   {name:"巨型生物 3★",series:3,stars:3},{name:"超新星 3★",series:11,stars:3}]}
 ];
 function friendGroupCards(g){
   if(g.ids)return g.ids.slice();
@@ -10939,7 +10940,7 @@ function rollFriendPure(player,rng,forceKind){
   rng=rng||Math.random;
   if(!player.mats)player.mats={};
   if(!player.owned)player.owned={};
-  let r=rng()*100,kind="basic";
+  let r=rng()*100,kind="battle";
   for(const row of FRIEND_POOL){if(r<row.rate){kind=row.kind;break;}r-=row.rate;}
   if(forceKind)kind=forceKind; /* 開局友情首抽照友情池基礎小怪層 */
   const cards=friendTierCards(kind);
@@ -10950,7 +10951,7 @@ function rollFriendPure(player,rng,forceKind){
     isNew=true;note="NEW！加入背包";tag="NEW <span>加入背包</span>";
   }else{
     const o=player.owned[id];o.copies=(o.copies||1)+1;
-    if(kind==="material"){note="素材卡持有 ×"+o.copies;tag="素材 <span>×"+o.copies+"</span>";}
+    if(kind==="evo"||kind==="exp"){note="素材卡持有 ×"+o.copies;tag="素材 <span>×"+o.copies+"</span>";}
     else if((o.skillLv||1)<10){o.skillLv=(o.skillLv||1)+1;
       note="重複補償：技能等級提升至 Lv."+o.skillLv;tag="重複 <span>技能Lv."+o.skillLv+"</span>";}
     else{player.berries=(player.berries||0)+5000;
@@ -14988,7 +14989,7 @@ function showHowto(){
     '<p>敵人頭頂的<b>CD 倒數</b>歸零就會攻擊，腳下細條是敵人血量。船員技能冷卻好了頭像會發光跳動，點下去放招、長按看說明。消 5 顆以上同屬珠，全體攻擊並掉 1 顆同屬<b>強化珠</b>；強化珠每顆額外加成。</p>'+
     '<p>主動技有轉珠、增傷爆發、破防、延時、回復等類型；隊長技有連擊門檻、多屬性消除、低血量等條件增傷。敵人會鎖定、凍結（沒消變冰封）、點燃（留盤爆炸）、燃燒地形（拖過扣血）、黑白地形（格上珠看不出屬性）、風化（觸碰停轉並解除）、問號、電擊（觸碰扣血停轉、沒消完全隊攻擊變 0）、弱化（消除每顆弱化符石，全隊攻擊減少）、石化（旁邊消除解一階）、封技，機關隨封印逐章疊加（第 1 封印沒有機關，Boss 才施放），Boss 血量過半進入<b>二階段</b>；後段還有固定連擊盾（剛好指定連擊才造成傷害）、COMBO 以上盾、首消盾、強化盾與反強化盾、反彈（反彈消除符石普通攻擊的一部分傷害，無上限、可被減傷）與越戰越強（血量越低攻擊越高，30%以下連擊）。</p>'+
     '<h3>'+ic("anchor")+'養成、爬塔與航線</h3>'+
-    '<p>通關給魔法石、貝里、經驗與卡片掉落。去「召喚」抽卡（<span class="key">35 抽保底白金卡</span>，四個卡池輪替 UP；後期船員隨主線／大塔進度分階段加入卡池），在「隊伍」換隊長與隊員，卡片頁可餵卡強化合成、用進化素材卡進化。主頁「圖鑑」看全部船員收藏，收集 25%／50%／75%／100% 有里程碑獎勵。</p>'+
+    '<p>通關給魔法石、貝里、經驗與卡片掉落。去「召喚」抽卡（<span class="key">星級機率 3★35%／4★40%／5★25%</span>，四個卡池輪替 UP；卡池依版本（1.0／2.0／2.50）逐步開放新船員），在「隊伍」換隊長與隊員，卡片頁可餵卡強化合成、用進化素材卡進化。主頁「圖鑑」看全部船員收藏，收集 25%／50%／75%／100% 有里程碑獎勵。</p>'+
     '<p><b>艾爾巴夫・寶樹亞當</b>是主頁中央主線：周圍環繞鬼島（火）、龍宮城（水）、佐烏（木）、香多拉黃金鐘（光）、推進城（暗）五屬性地標，清完本層五屬性一圈才解鎖中央<b>Boss</b>，打贏前往<span class="key">下一層</span>，五屬性重置、敵人與獎勵隨層數提升。左上新聞社是活動副本、右上龍十三號是常駐副本。屬性關敵人全是該屬性，帶剋制屬性船員打更快。</p>'+
     '<p>主線航線照原作篇章推進（東海→阿拉巴斯坦→空島→水之七島→頂上戰爭→和之國），中央寶樹五屬性一圈打完再戰 Boss、逐封印往上爬。地圖上今日 Bonus 地區的經驗、貝里、掉落率 ×2，有新關卡的地區會掛 NEW 緞帶。</p>'+
     '<button class="btn" onclick="hideOverlay()">知道了，出航！</button></div>');
@@ -15068,7 +15069,7 @@ $("#btn-notice").onclick=()=>{
    sec(feat.img,escHtml(feat.name),"pos-face","期間限定","",
     '期間限定卡池「'+escHtml(pool.name)+'」UP 中',
     escHtml(pool.sub),
-    chip("35 抽保底白金卡",true)+chip("四個卡池可隨時切換"),
+    chip("3★35%／4★40%／5★25%",true)+chip("四個卡池可隨時切換"),
     "notice-gacha","前往")+
    sec(next>=0?assetURL("assets/map-island-"+(STAGES[next].mapImg||next+1)+".webp"):"assets/0051ebee2354040a458d079bd37965ba.webp",
     next>=0?escHtml(STAGES[next].name):"千陽號","pos-mid","航線","gold",
@@ -15096,34 +15097,50 @@ $("#btn-notice").onclick=()=>{
    白金共 13%；傳說級海賊（含妖狐黑鬍子）之後加入白金同層分配。
    和平主義者（原版遠古神龍）照原版取得方式不進魔法石池：魔法石抽卡
    無法取得，只由限時副本《遠古神龍系列》Boss 隨機掉卡取得。
-   保底 35 抽必白金、26 抽起軟保底。
+   無保底（原版早期不存在保底機制，2026-12-24 依查考移除）。
    開放階段一律由既有進度推導（主線連續通關數／大塔 Boss 擊破數），
    存檔沒有「開放階段」欄位可造假；已持有的後期卡不受影響、照常上場。 */
 /*POOL-LOGIC-START*/
+/* 召喚卡池（2026-12-24 依原版 1.0-2.50 查考重建，見 gacha-research/第一階段查考報告.md）：
+   白名單制——只有查證可石抽的卡才入池，未查證者（妖女可抽階段、空島神兵等）不入池。
+   階段由營運天數（opsDay，凍結第 1 天＝只開 1.0）決定，不寫死在介面；
+   開發者可用 localStorage op-gacha-simday 模擬天數（玩家介面無入口）。 */
+function GACHA_W1(c){ /* 1.0 魔法石池白名單（查證） */
+  if([2,3,10,11,12,14].includes(c.series))return c.stars>=3&&c.stars<=5; /* 神獸/防龍/女神/遊俠/巨像/西魔 3-5★ */
+  if(c.series===13)return c.stars>=3&&c.stars<=4; /* 機械獸 3-4★（2.0 自石抽移除） */
+  if([15,16,17,18].includes(c.series))return c.stars===5; /* 眾神僅 5★ 常駐，6★ 限 UP 活動（未開放） */
+  return false;
+}
 const POOL_STAGES=[
- {stage:1,name:"第一封印・初期召喚",mainNeed:0,bossNeed:0,cond:"開局即開放",
-  cards:CARDS.filter(c=>!isArtPending(c)&&(([2,3,10,11,12,14,22,23].includes(c.series)&&c.stars>=3&&c.stars<=4)
-    ||([3,12,22,23].includes(c.series)&&c.stars===5)
-    ||(c.series>=15&&c.series<=17)||c.series===25)).map(c=>c.id)},
- {stage:2,name:"第二封印・傳說級海賊加入",mainNeed:40,bossNeed:2,
-  cond:"通關第二封印（40 子關），或擊破艾爾巴夫第 2 層 Boss",
-  cards:CARDS.filter(c=>c.series===18).map(c=>c.id)}
+ {stage:1,version:"1.0",fromDay:1,name:"1.0・初始召喚",cond:"營運第 1 天起（1.0 版本）",
+  cards:CARDS.filter(c=>!isArtPending(c)&&GACHA_W1(c)).map(c=>c.id),remove:[]},
+ {stage:2,version:"2.0",fromDay:22,name:"2.0・異界龍加入／機械獸移除",cond:"營運第 22 天起（2.0 版本）",
+  cards:CARDS.filter(c=>!isArtPending(c)&&c.series===23&&c.stars>=4&&c.stars<=5).map(c=>c.id),
+  remove:CARDS.filter(c=>c.series===13).map(c=>c.id)},
+ {stage:3,version:"2.50",fromDay:46,name:"2.50・戰場支配者加入",cond:"營運第 46 天起（2.50 版本）",
+  cards:CARDS.filter(c=>!isArtPending(c)&&c.series===25&&c.stars===5).map(c=>c.id),remove:[]}
 ];
 /* 和平主義者（series 19）照原版取得方式不設池階段：任何階段都抽不到，
    只由限時副本《遠古神龍系列》掉落取得；已持有的卡不受影響、照常上場。 */
 /* 一般池三層：銀 55／金 32／白金 13，合計 100。白金不分真假，就是一層；
    stars 為層級代碼（白金含 5-6★ 卡），實際卡星級看卡本身。 */
+/* 一般池三層（本遊戲暫定平衡，非原版官方機率）：3★ 35%／4★ 40%／5★ 25%，合計 100。
+   兩階段抽取：先抽星級，再於該星級白名單內依權重抽卡（眾神 5★ 權重 50、其餘 100，UP 另乘）。 */
 const POOL_TIERS=[
- {key:"silver",stars:3,rate:55,label:"3★ 銀卡",series:[2,3,10,11,12,14,22],starList:[3],
-  desc:"巨人族・巨型生物・3★ 特殊能力者／珍獸夥伴／超新星／飛六胞／實驗龍蛋"},
- {key:"gold",stars:4,rate:32,label:"4★ 金卡",series:[2,3,10,11,12,14,22,23],starList:[4],
-  desc:"4★ 珍獸夥伴／飛六胞／超新星／特殊能力者／實驗幼龍／獄卒獸・進化後 4★ 巨人族／巨型生物"},
- {key:"platinum",stars:5,rate:13,label:"5-6★ 白金卡",series:[3,12,15,16,17,18,22,23,25],starList:[5,6],
-  desc:"王下七武海／海軍大將／四皇最高幹部・傳說級海賊・戰場支配者・進化後 5★ 巨人族／巨型生物／實驗龍／覺醒獄卒獸"}
+ {key:"silver",stars:3,rate:35,label:"3★ 銀卡",starList:[3],
+  desc:"3★ 神獸／防龍／女神／遊俠／巨像／西魔／機械獸（1.0）"},
+ {key:"gold",stars:4,rate:40,label:"4★ 金卡",starList:[4],
+  desc:"4★ 神獸／防龍／女神／遊俠／巨像／西魔／機械獸（1.0）／異界龍（2.0）"},
+ {key:"platinum",stars:5,rate:25,label:"5★ 白金卡",starList:[5],
+  desc:"5★ 眾神與各系列最終型態／異界龍（2.0）／戰場支配者（2.50）"}
 ];
 const POOL_RATES_BASE=POOL_TIERS;
 function poolTierOf(card){
-  return POOL_TIERS.find(t=>t.series.includes(card.series)&&t.starList.includes(card.stars))||null;
+  if(!card)return null;
+  if(card.stars===3)return POOL_TIERS[0];
+  if(card.stars===4)return POOL_TIERS[1];
+  if(card.stars>=5)return POOL_TIERS[2];
+  return null;
 }
 /* 主線進度只認從第 1 關起連續通關（跳號造假 cleared 不算數） */
 function mainProgressOf(player){
@@ -15137,28 +15154,26 @@ function towerBossClearsOf(player){
   const st=sanitizeTowerPure(player&&player.tower);
   return Math.max(0,Math.min(st.bossClears,st.floor-1));
 }
+function gachaDayOf(player){ /* 召喚系統用營運天數：開發者模擬（localStorage op-gacha-simday）優先，否則 opsDay()（凍結第 1 天） */
+  try{const sim=parseInt(localStorage.getItem("op-gacha-simday")||"",10);
+    if(Number.isFinite(sim)&&sim>=1)return sim;}catch(e){}
+  return (typeof opsDay==="function")?opsDay():1;
+}
 function poolStageOf(player){
-  const main=mainProgressOf(player),boss=towerBossClearsOf(player);
+  const d=gachaDayOf(player);
   let stage=1;
-  for(const st of POOL_STAGES){
-    if(st.stage===1)continue;
-    if(main>=st.mainNeed||boss>=st.bossNeed)stage=st.stage;
-    else break; /* 依序開放：前一階段未達，後面不跳開 */
-  }
+  for(const st of POOL_STAGES){if(d>=(st.fromDay||1))stage=st.stage;}
   return stage;
 }
 function poolCardsFor(stage){
-  const out=[];
-  POOL_STAGES.forEach(st=>{if(st.stage<=stage)out.push.apply(out,st.cards);});
-  return out;
+  const out=[];const removed=new Set();
+  POOL_STAGES.forEach(st=>{if(st.stage<=stage){(st.remove||[]).forEach(id=>removed.add(id));out.push.apply(out,st.cards);}});
+  return out.filter(id=>!removed.has(id));
 }
 function poolRatesFor(stage){
   const cards=poolCardsFor(stage);
   const rows=POOL_TIERS.map(t=>({key:t.key,stars:t.stars,rate:t.rate,label:t.label,desc:t.desc,
     cards:cards.filter(id=>{const pt=poolTierOf(CARD_MAP[id]);return pt&&pt.key===t.key;})}));
-  const platRow=rows.find(r=>r.key==="platinum");
-  if(!platRow.cards.some(id=>CARD_MAP[id].series===18))
-    platRow.desc+="（傳說級海賊第 2 階段加入）";
   return rows;
 }
 /* 呈現與實際抽卡同一份：銀／金／白金三層，白金不分真假。 */
@@ -15182,33 +15197,32 @@ const POOLS=[
  {name:"特殊能力者",feat:"c124",up:["c124","c127"],sub:"羅賓／喬巴 UP"}
 ];
 function upWeight(id){return POOLS[P.poolIdx||0].up.includes(id)?2.5:1;}
-/* 保底：連續 PITY_HARD-1 抽未出白金，下一抽（第 35 抽）必得白金；
-   第 26 抽起軟保底，白金每抽 +3%（金卡等量減少，銀卡維持 55%）。
-   抽到白金計數重置。單抽/十連逐抽計入、四池共用。 */
-const PITY_HARD=35,PITY_SOFT_FROM=26;
+/* 保底已移除：原版早期無保底機制（2026-12-24 查考後移除自創保底）。 */
+const PITY_HARD=0,PITY_SOFT_FROM=0; /* 保底機制已移除（原版早期不存在），常數保留僅供舊存檔欄位相容 */
 /* 測試區：魔法石無限（抽卡/商店/體力回復都不扣，餘額一律顯示 ∞；P.stones 數值與存檔格式保留，獎勵照常入帳） */
 const INF_STONES=true;
 const stoneBal=()=>INF_STONES?"∞":String(P.stones);
-function rollRarity(){
-  if(P.pity>=PITY_HARD-1)return 5; /* 保底必白金 */
-  let r=Math.random()*100;
-  const soft=P.pity>=PITY_SOFT_FROM-1?(P.pity-(PITY_SOFT_FROM-2))*3:0;
-  const plat=13+soft;
-  if(r<plat)return 5;           /* 白金 13%（一層，不分真假） */
-  if(r<plat+32-soft)return 4;   /* 金卡 32%（軟保底等量讓給白金） */
-  return 3;                     /* 銀卡 55% */
+function rollRarity(){ /* 兩階段抽取第一階段：星級 3★35%／4★40%／5★25%。原版早期無保底機制，不設保底。 */
+  const r=Math.random()*100;
+  if(r<35)return 3;
+  if(r<75)return 4;
+  return 5;
+}
+function poolWeightOf(id){ /* 星級內權重：眾神 5★ 50、其餘 100，再乘當期 UP 倍率 */
+  const c=CARD_MAP[id];
+  const base=(c&&c.stars>=5&&[15,16,17,18].includes(c.series))?50:100;
+  return base*upWeight(id);
 }
 function rollCard(minStars){
-  const pityHit=P.pity>=PITY_HARD-1;
+  const pityHit=false; /* 保底已依原版移除，此欄位保留回傳格式相容 */
   let stars=Math.max(rollRarity(),minStars||0);
   const tierKey={3:"silver",4:"gold",5:"platinum"};
   let pool=poolRatesFor(poolStageOf(P)).find(x=>x.key===tierKey[stars]).cards;
   while(!pool.length&&stars>3){stars--;pool=poolRatesFor(poolStageOf(P)).find(x=>x.key===tierKey[stars]).cards;}
-  let total=0;pool.forEach(id=>total+=upWeight(id));
+  let total=0;pool.forEach(id=>total+=poolWeightOf(id));
   let r=Math.random()*total,picked=pool[0];
-  for(const id of pool){r-=upWeight(id);if(r<=0){picked=id;break;}}
+  for(const id of pool){r-=poolWeightOf(id);if(r<=0){picked=id;break;}}
   const card=CARD_MAP[picked];markDexSeen(P,picked);
-  if(card.stars>=5)P.pity=0;else P.pity++;
   P.totalPulls++;
   let note="",tag="",isNew=false;
   if(!P.owned[picked]){
@@ -15281,16 +15295,8 @@ function renderGacha(){
      '<div class="sm-rule"><span class="sm-ic">'+ic("heart")+'</span><span>友情點數抽<b>友情封印</b></span></div>'+
     '</div>'+
     poolStageHTML()+
-    '<div class="sm-pity"><div class="ph"><span class="pt">'+ic("shield")+' 保底進度</span>'+
-     '<span class="pn">'+escHtml(P.pity)+' <small>/ '+PITY_HARD+' 抽</small></span></div>'+
-     '<div class="pitybar"><div class="fill" style="width:'+Math.min(100,P.pity/PITY_HARD*100)+'%"></div>'+
-     '<span class="tick" style="left:'+(PITY_SOFT_FROM/PITY_HARD*100)+'%" title="第 '+PITY_SOFT_FROM+' 抽起軟保底"></span>'+
-     '<div class="ptext">還差 '+(PITY_HARD-P.pity)+' 抽必得白金卡</div></div>'+
-     '<div class="sm-tags"><span class="sm-tag hot">第 '+PITY_HARD+' 抽必得白金卡</span>'+
-     '<span class="sm-tag">第 '+PITY_SOFT_FROM+' 抽起軟保底・白金每抽 +3%</span>'+
-     '<span class="sm-tag">抽到白金卡計數重置</span></div></div>'+
     '<button class="btn ghost" id="btn-pool-detail" style="margin:9px 0 2px">'+ic("magnifier")+
-    ' 卡池詳情（機率・UP・保底）</button>'+
+    ' 卡池詳情（機率・UP）</button>'+
     '<div class="sm-sec">'+ic("sparkles")+' 本池 UP 船員</div>'+
     '<div class="feat-row" id="feat-row"></div>'+
     '<div class="pull-btns">'+
@@ -15305,9 +15311,9 @@ function renderGacha(){
       '<div style="font-size:12px;color:var(--muted);line-height:1.55;margin:2px 0 4px">'+r.desc+'</div>'+
       '<div class="sm-cards">'+r.cards.map(id=>smCardChip(id,true)).join("")+'</div></div>').join("")+
     '</div>'+
-    '<div class="sm-note">'+ic("sparkles")+'<span>一般池照表：銀卡 55%・金卡 32%・白金卡 13%（王下七武海／海軍大將／四皇最高幹部／傳說級海賊／進化後 5★ 巨人族／巨型生物）。'+
-     '精靈蛋（妖女蛋）是 2.0 系列、不在 1.0 一般池；5★ 珍獸夥伴／飛六胞／超新星／特殊能力者不進一般池、進化取得；基礎小怪與傑爾馬只在友情池。和平主義者（原版遠古神龍）照原版不進魔法石池，只由限時副本《遠古神龍系列》Boss 掉落取得。'+
-     'UP 船員在同層內權重為其他卡的 <b>2.5 倍</b>；四個卡池可隨時切換，保底進度共用。</span></div>'+
+    '<div class="sm-note">'+ic("sparkles")+'<span>一般池照表：銀卡 3★ 35%・金卡 4★ 40%・白金卡 5★ 25%（本遊戲暫定平衡，非原版官方機率；原版早期無保底機制）。'+
+     '白名單制：只有查證可石抽的船員才入池——神獸／防龍／女神／遊俠／巨像／西魔 3-5★、機械獸 3-4★（2.0 起移除）、眾神僅 5★、異界龍 4-5★（2.0 起）、戰場支配者 5★（2.50 起）。和平主義者（原版遠古神龍）照原版不進魔法石池，只由限時副本《遠古神龍系列》Boss 掉落取得。'+
+     'UP 船員在同星級內權重另乘 <b>2.5 倍</b>（加倍後重新正規化，總機率恆 100%）；四個主題池可隨時切換。</span></div>'+
    '</div>'+friendSummonHTML();
   const fr=$("#feat-row");
   feat.forEach(m=>{
@@ -15343,8 +15349,8 @@ function showPoolDetail(){
   const cardPct=id=>{
     const row=internalRates.find(r=>r.cards.includes(id));
     if(!row||!row.cards.length)return 0;
-    const total=row.cards.reduce((s,c)=>s+upWeight(c),0);
-    return row.rate*upWeight(id)/total;
+    const total=row.cards.reduce((s,c)=>s+poolWeightOf(c),0);
+    return row.rate*poolWeightOf(id)/total;
   };
   const elemChip=m=>'<span class="tag" data-elem="'+m.elem+'" style="background:'+ELEMS[m.elem].color+'">'+
     ELEMS[m.elem].name+'屬性</span>';
@@ -15355,17 +15361,7 @@ function showPoolDetail(){
    '・卡池第 '+stage+' / '+POOL_STAGES.length+' 階段・目前 '+poolTotal+
    ' 張（銀卡 3★ 55%／金卡 4★ 32%／白金卡 5-6★ 13%：王下七武海／海軍大將／四皇最高幹部／傳說級海賊／進化後 5★ 巨人族・巨型生物；精靈蛋為 2.0 系列未放入，和平主義者照原版只由副本掉落、不進魔法石池，友情封印是基礎小怪與素材為主的另一池）・UP 船員在同層內權重 2.5 倍</p>'+
    poolStageHTML()+
-   '<div class="skill-box" style="margin-top:0"><div class="sb-head">'+
-   '<span class="sb-kind">保底</span><span class="sb-name">目前 '+escHtml(P.pity)+' / '+PITY_HARD+
-   '，還差 '+(PITY_HARD-P.pity)+' 抽必得白金卡</span></div>'+
-   '<div class="pitybar"><div class="fill" style="width:'+Math.min(100,P.pity/PITY_HARD*100)+'%"></div>'+
-   '<div class="ptext">保底進度 '+escHtml(P.pity)+' / '+PITY_HARD+'</div></div>'+
-   '<p>連續 '+(PITY_HARD-1)+' 抽未出白金卡時，下一抽（第 '+PITY_HARD+' 抽）必得白金卡。'+
-   '第 '+PITY_SOFT_FROM+' 抽起軟保底：白金機率每抽 +3%（金卡等量減少，銀卡維持 55%），'+
-   '例如第 '+PITY_SOFT_FROM+' 抽白金共 16%、金卡 29%、銀卡 55%。'+
-   '單抽與十連逐抽計入、四個卡池共用同一保底進度；抽到白金卡立即重置為 0。'+
-   '十連十張全是 3★ 銀卡以上。友情召喚不套用此保底。</p></div>'+
-   '<h3 class="sec-title">已開放船員・稀有度機率（軟保底前・點船員看卡片）</h3>'+
+   '<h3 class="sec-title">已開放船員・稀有度機率（點船員看卡片）</h3>'+
    rates.map(r=>'<div class="pd-rate r'+r.stars+'"><div class="pd-rh">'+
      '<span class="sm-badge r'+r.stars+'">'+r.label+'</span>'+
      '<span class="pd-count">'+r.cards.length+' 名船員</span>'+
@@ -15455,7 +15451,7 @@ function friendSummonHTML(){
      '</div><div class="k">帶助戰通關／場</div></div>'+
    '</div>'+
    '<div class="sm-rules"><div class="sm-rule wide"><span class="sm-ic">'+ic("shield")+'</span>'+
-    '<span>照經典友情封印三層：<b>基礎小怪 1-3★ 65%</b>、<b>強化進化素材 32%</b>、<b>稀有大獎 3%</b>（五主角 2★／超新星・巨型生物・珍獸夥伴・飛六胞 3★）。銀／金／白金主力在魔法石封印，兩池分開。</span></div></div>'+
+    '<span>照原版友情封印分類：<b>普通戰鬥角色 50%</b>、<b>進化素材 30%</b>、<b>經驗強化素材 15%</b>、<b>稀有戰鬥角色 5%</b>（五主角 2★／珍獸夥伴 2★／巨型生物 3★／超新星 3★）。銀／金／白金主力在魔法石封印，兩池分開。</span></div></div>'+
    '<div class="pull-btns">'+
     '<button class="pull-btn" id="btn-fp1" '+(pts<FP_COST?"disabled":"")+'><span class="pb-t">友情單抽</span><span class="pb-c">'+ic("heart")+' '+FP_COST+' 點</span></button>'+
     '<button class="pull-btn ten" id="btn-fp10" '+(pts<FP_COST*10?"disabled":"")+'><span class="pb-t">友情十連</span><span class="pb-c">'+ic("heart")+' '+(FP_COST*10)+' 點</span></button>'+
@@ -16191,8 +16187,7 @@ async function doPullInner(n){
     '<div class="pull-actions">'+
     '<button class="btn" id="pull-again" disabled>再抽'+(single?"一次":"十連")+'（'+stoneIc()+' '+cost+'）</button>'+
     '<button class="btn ghost" id="pull-close" disabled>確定</button></div>'+
-    '<p class="pull-meta"><span class="pm-seg">持有魔法石 '+stoneBal()+'（測試區無限）</span><span class="pm-seg">保底進度 '+escHtml(P.pity)+'/'+PITY_HARD+
-    (pityHit?'（本次保底觸發，計數已重置）':'')+'</span><span class="pm-seg">'+
+    '<p class="pull-meta"><span class="pm-seg">持有魔法石 '+stoneBal()+'（測試區無限）</span><span class="pm-seg">累計召喚 '+escHtml(P.totalPulls)+' 次</span><span class="pm-seg">'+
     (single?"點卡看全螢幕立繪":"點已揭曉的卡看完整資訊")+'</span></p></div>';
   const againBtn=$("#pull-again"),closeBtn=$("#pull-close");
   const cells=[...ov.querySelectorAll(".pull-cell")];
@@ -17995,7 +17990,7 @@ function showDexCard(id){
      '</p></div>':"")+
    (owned?"":'<div class="skill-box"><div class="sb-head"><span class="sb-kind">取得方式</span></div>'+
      '<p>'+dexObtainText(m)+(isMaterialCard(m)?"。餵給同屬性船員可升 3 級。"
-       :isCardInPool(P,m.id)?"。35 抽保底白金卡，UP 卡在對應卡池機率加倍。"
+       :isCardInPool(P,m.id)?"。星級機率 3★35%／4★40%／5★25%，UP 卡在對應卡池權重加倍。"
        :"。")+'</p></div>')+
    (owned?'<button class="btn" id="dex-grow">'+(isMaterialCard(m)?"去餵食養成":"去養成這張卡")+'</button>'
          :isMaterialCard(m)?'<button class="btn" id="dex-stage">去關卡刷掉落</button>'
@@ -23970,7 +23965,7 @@ function showOpeningFriend(){
     if(e.currentTarget.disabled)return;e.currentTarget.disabled=true;
     if(friendPtsOf(P)<200){e.currentTarget.disabled=false;toast("友情點數不足 200 點");return;}
     P.friendPts=friendPtsOf(P)-100; /* 另 100 點由友情召喚本身扣除，合計 200 */
-    setOpeningStep("stones");openingPullReturn="friend";hideOverlay();doFriendPull(1,"basic");
+    setOpeningStep("stones");openingPullReturn="friend";hideOverlay();doFriendPull(1,"battle");
   };
   return true;
 }
